@@ -443,6 +443,8 @@ mod tests {
         let state = ApiState {
             auth,
             hospitals: crate::hospitals::tests::noop_hospital_service(),
+            programs: crate::programs::tests::noop_program_service(),
+            home: crate::home::tests::noop_home_service(),
         };
 
         let app = crate::api_router(state.clone()).merge(

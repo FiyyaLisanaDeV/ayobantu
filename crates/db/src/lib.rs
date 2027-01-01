@@ -5,7 +5,9 @@ pub mod config;
 pub mod hospitals;
 pub mod pagination;
 pub mod pool;
+pub mod programs;
 pub mod seed;
+pub mod slides;
 pub mod users;
 
 pub use audit::{AuditLogRecord, AuditLogRepo, INSERT_AUDIT_LOG_SQL};
@@ -22,5 +24,13 @@ pub use pool::{
     DbError, DbPools, check_pg_health, check_redis_health, create_pg_pool_lazy, create_redis_pool,
     prefixed_key,
 };
+pub use programs::{
+    CreatePackageInput, CreateProgramInput, PackageRecord, PackageRepo, ProgramRecord, ProgramRepo,
+    UpdatePackageInput, UpdateProgramInput,
+};
 pub use seed::{DEV_SEED_SQL, run_migrations, seed_dev_data};
+pub use slides::{
+    CreateStorySlideInput, PublicStatsRecord, StatsRepo, StorySlideRecord, StorySlideRepo,
+    UpdateStorySlideInput,
+};
 pub use users::{UserRecord, UserRepo};

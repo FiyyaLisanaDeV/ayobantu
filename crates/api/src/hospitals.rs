@@ -986,7 +986,12 @@ pub(crate) mod tests {
             Arc::new(MockGoogleVerifier),
         );
         let hospitals = HospitalService::new(master.clone(), master.clone());
-        let app = crate::api_router(ApiState { auth, hospitals });
+        let app = crate::api_router(ApiState {
+            auth,
+            hospitals,
+            programs: crate::programs::tests::noop_program_service(),
+            home: crate::home::tests::noop_home_service(),
+        });
         (app, users, auth_store, master)
     }
 

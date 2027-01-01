@@ -413,6 +413,8 @@ mod tests {
         crate::api_router(ApiState {
             auth,
             hospitals: crate::hospitals::tests::noop_hospital_service(),
+            programs: crate::programs::tests::noop_program_service(),
+            home: crate::home::tests::noop_home_service(),
         })
     }
 

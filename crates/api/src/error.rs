@@ -4,7 +4,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use ayobantu_domain::{ApiErrorCode, ApiErrorResponse};
-use ayobantu_services::{AuthError, HospitalServiceError};
+use ayobantu_services::{AuthError, HomeServiceError, HospitalServiceError, ProgramServiceError};
 
 #[derive(Debug)]
 pub struct ApiError {
@@ -70,6 +70,32 @@ impl From<HospitalServiceError> for ApiError {
             HospitalServiceError::Database(_) => Self::new(
                 ApiErrorCode::InternalError,
                 "Terjadi kesalahan saat memproses data rumah sakit atau bangsal.",
+            ),
+        }
+    }
+}
+
+impl From<ProgramServiceError> for ApiError {
+    fn from(err: ProgramServiceError) -> Self {
+        match err {
+            ProgramServiceError::Validation(msg) => Self::new(ApiErrorCode::ValidationError, msg),
+            ProgramServiceError::NotFound(msg) => Self::new(ApiErrorCode::NotFound, msg),
+            ProgramServiceError::Database(_) => Self::new(
+                ApiErrorCode::InternalError,
+                "Terjadi kesalahan saat memproses data program atau paket.",
+            ),
+        }
+    }
+}
+
+impl From<HomeServiceError> for ApiError {
+    fn from(err: HomeServiceError) -> Self {
+        match err {
+            HomeServiceError::Validation(msg) => Self::new(ApiErrorCode::ValidationError, msg),
+            HomeServiceError::NotFound(msg) => Self::new(ApiErrorCode::NotFound, msg),
+            HomeServiceError::Database(_) => Self::new(
+                ApiErrorCode::InternalError,
+                "Terjadi kesalahan saat memproses data beranda atau slide.",
             ),
         }
     }

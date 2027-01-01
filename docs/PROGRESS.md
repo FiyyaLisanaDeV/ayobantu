@@ -5,14 +5,14 @@
 
 ## Ringkasan Progres Keseluruhan
 
-- **Fase Saat Ini**: **Sprint 1 — Berjalan (`T1.4` selesai)**
-- **Progres Total**: `10 / 60` tiket selesai (**16,7%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T1.5`** (*CRUD `programs` & `packages` · Replikasi Golden Pattern `T1.4`* · Effort: **`LOW`** — Gemini Helium `Low`)
+- **Fase Saat Ini**: **Sprint 1 — Berjalan (`T1.6` selesai)**
+- **Progres Total**: `12 / 60` tiket selesai (**20,0%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T1.7`** (*Golden Pattern Web SSR* — Layout + Beranda `/` · Effort: **`MEDIUM`** — Gemini Helium `Medium`)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
 | **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 6 | 6 | 100% |
-| **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 4 | 9 | 44% |
+| **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 6 | 9 | 67% |
 | **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 0 | 10 | 0% |
 | **Sprint 3** | Distribusi FIFO, Kanban 4 Kolom, API Petugas & Dashboard Manager | 0 | 10 | 0% |
 | **Sprint 4** | Android Kotlin Compose (Nasabah + Petugas Offline + Permintaan Khusus) & FCM | 0 | 10 | 0% |
@@ -51,8 +51,8 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 - [x] `T1.2` · `DONE` · `MEDIUM` — RBAC Axum Extractors, Scoping `user_hospitals`, Logout & `/me`
 - [x] `T1.3` · `DONE` · `HIGH` — 2FA TOTP Wajib Manager/Admin & Append-Only `audit_logs` Writer
 - [x] `T1.4` · `DONE` · `MEDIUM` — *Golden Pattern CRUD* (`hospitals` & `wards`)
-- [ ] `T1.5` · `TODO` · `LOW` — CRUD `programs` & `packages`
-- [ ] `T1.6` · `TODO` · `LOW` — CRUD `story_slides` + Publik `/home` & `/stats` + Export `openapi.yaml`
+- [ ] `T1.5` · `IN_PROGRESS` · `LOW` — CRUD `programs` & `packages`
+- [ ] `T1.6` · `IN_PROGRESS` · `LOW` — CRUD `story_slides` + Publik `/home` & `/stats` + Export `openapi.yaml`
 - [ ] `T1.7` · `TODO` · `MEDIUM` — *Golden Pattern Web SSR* (Layout + Beranda `/`)
 - [ ] `T1.8` · `TODO` · `LOW` — Halaman Legal (`/privasi`, `/syarat`, `/hapus-akun`) & Modal Login Google
 - [ ] `T1.9` · `TODO` · `LOW` — Verifikasi & Audit Integrasi Sprint 1
@@ -115,6 +115,12 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ---
 
 ## Handoff Log (Terbaru di Atas)
+
+- **[2027-01-01] T1.5 & T1.6 (DONE · Effort: LOW)**
+  - **Files**: `crates/db/src/{programs,slides,lib}.rs`, `crates/services/src/{programs,home,lib}.rs`, `crates/api/src/{programs,home,openapi,error,lib,auth,rbac,hospitals}.rs`, `crates/server/src/main.rs`, `docs/api/openapi.yaml`, `docs/PROGRESS.md`
+  - **Verified**: `cargo test -p ayobantu-api programs && cargo test -p ayobantu-api home && cargo test -p ayobantu-api openapi` (4/4 passed); `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` (47/47 passed, exit 0)
+  - **Notes/Gotchas**: `packages` mendukung `cost_price` (`Rupiah(i64)`) & `daily_stock`; `GET /api/v1/programs/{slug}` mengembalikan paket aktif, slide program, & `delivered_packages`; `ApiDoc` mengekspor `docs/api/openapi.yaml` (valid YAML 1.2) bebas kata terlarang anti-PUB.
+  - **Next Suggested**: `T1.7` (Effort: `MEDIUM` — Gemini Helium `Medium`)
 
 - **[2027-01-01] T1.4 (DONE · Effort: MEDIUM)**
   - **Files**: `crates/db/{Cargo.toml,src/{pagination,hospitals,lib}.rs}`, `crates/services/src/{hospitals,lib}.rs`, `crates/api/{Cargo.toml,src/{hospitals,error,lib,auth,rbac}.rs}`, `crates/server/src/main.rs`, `docs/PROGRESS.md`

@@ -2,14 +2,18 @@
 
 pub mod auth;
 pub mod error;
+pub mod home;
 pub mod hospitals;
+pub mod openapi;
+pub mod programs;
 pub mod rbac;
 
 use axum::Router;
 use axum::routing::{get, post};
-use ayobantu_services::{AuthService, HospitalService};
+use ayobantu_services::{AuthService, HomeService, HospitalService, ProgramService};
 
 pub use error::ApiError;
+pub use openapi::ApiDoc;
 pub use rbac::{AuthUser, RequireAdmin, RequireCourier, RequireCustomer, RequireManager};
 
 /// Shared state for `/api/v1/*` handlers.
@@ -17,6 +21,8 @@ pub use rbac::{AuthUser, RequireAdmin, RequireCourier, RequireCustomer, RequireM
 pub struct ApiState {
     pub auth: AuthService,
     pub hospitals: HospitalService,
+    pub programs: ProgramService,
+    pub home: HomeService,
 }
 
 /// Builds the `/api/v1` REST API router.
@@ -27,7 +33,10 @@ pub fn api_router(state: ApiState) -> Router {
         .route("/api/v1/auth/2fa/verify", post(auth::totp_verify))
         .route("/api/v1/auth/logout", post(auth::logout))
         .route("/api/v1/me", get(auth::get_me).delete(auth::delete_me))
+        .route("/api/v1/home", get(home::get_public_home))
+        .route("/api/v1/stats", get(home::get_public_stats))
         .route("/api/v1/hospitals", get(hospitals::list_public_hospitals))
+        .route("/api/v1/programs/{slug}", get(programs::get_public_program))
         .route(
             "/api/v1/admin/hospitals",
             get(hospitals::admin_list_hospitals).post(hospitals::admin_create_hospital),
@@ -47,6 +56,36 @@ pub fn api_router(state: ApiState) -> Router {
             get(hospitals::admin_get_ward)
                 .put(hospitals::admin_update_ward)
                 .delete(hospitals::admin_delete_ward),
+        )
+        .route(
+            "/api/v1/admin/programs",
+            get(programs::admin_list_programs).post(programs::admin_create_program),
+        )
+        .route(
+            "/api/v1/admin/programs/{id}",
+            get(programs::admin_get_program)
+                .put(programs::admin_update_program)
+                .delete(programs::admin_delete_program),
+        )
+        .route(
+            "/api/v1/admin/packages",
+            get(programs::admin_list_packages).post(programs::admin_create_package),
+        )
+        .route(
+            "/api/v1/admin/packages/{id}",
+            get(programs::admin_get_package)
+                .put(programs::admin_update_package)
+                .delete(programs::admin_delete_package),
+        )
+        .route(
+            "/api/v1/admin/slides",
+            get(home::admin_list_slides).post(home::admin_create_slide),
+        )
+        .route(
+            "/api/v1/admin/slides/{id}",
+            get(home::admin_get_slide)
+                .put(home::admin_update_slide)
+                .delete(home::admin_delete_slide),
         )
         .with_state(state)
 }
