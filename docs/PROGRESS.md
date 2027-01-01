@@ -5,13 +5,13 @@
 
 ## Ringkasan Progres Keseluruhan
 
-- **Fase Saat Ini**: **Sprint 0 — Berjalan (`T0.1` selesai)**
-- **Progres Total**: `1 / 55` tiket selesai (**1,8%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T0.2`** (*Implementasi `crates/domain` (Rupiah, FSM Enums, Error Codes)* · Effort: **`LOW`**)
+- **Fase Saat Ini**: **Sprint 0 — Berjalan (`T0.1`–`T0.2` selesai)**
+- **Progres Total**: `2 / 55` tiket selesai (**3,6%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T0.3`** (*Docker Compose Lokal + Pool `crates/db` + Healthcheck `crates/server`* · Effort: **`MEDIUM`**)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
-| **Sprint 0** | Fondasi Cargo Workspace, 17 Tabel DB, Docker & CI | 1 | 6 | 17% |
+| **Sprint 0** | Fondasi Cargo Workspace, 17 Tabel DB, Docker & CI | 2 | 6 | 33% |
 | **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 0 | 9 | 0% |
 | **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook & Web Checkout | 0 | 9 | 0% |
 | **Sprint 3** | Distribusi FIFO, API Petugas & Dashboard Manager 7 Menu | 0 | 9 | 0% |
@@ -110,6 +110,12 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ---
 
 ## Handoff Log (Terbaru di Atas)
+
+- **[2027-01-01] T0.2 (DONE · Effort: LOW)**
+  - **Files**: `Cargo.toml`, `Cargo.lock`, `crates/domain/Cargo.toml`, `crates/domain/src/{lib,money,enums,error,time}.rs`
+  - **Verified**: `cargo fmt -p ayobantu-domain && cargo test -p ayobantu-domain && cargo clippy -p ayobantu-domain --all-targets -- -D warnings` (11/11 passed, exit 0)
+  - **Notes/Gotchas**: `Rupiah(i64)` dengan checked arithmetic & format Indonesia, 9 enum + FSM `can_transition_to()`, `ApiErrorCode` + `ApiErrorResponse`, dan helper WITA (`Asia/Makassar`). `thiserror` belum dipakai sampai `AppError` di `services`/`db`.
+  - **Next Suggested**: `T0.3` (Effort: `MEDIUM` — Gemini Helium `Medium`)
 
 - **[2027-01-01] T0.1 (DONE · Effort: MEDIUM)**
   - **Files**: `Cargo.toml`, `Cargo.lock`, `.gitignore`, `.env.example`, `tailwind.config.js`, `crates/AGENTS.md`, `crates/{domain,db,payment,services,api,web,worker,server}/`, `crates/web/static/{input.css,htmx.min.js}`
