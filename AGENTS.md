@@ -30,6 +30,6 @@ Setiap sesi agent **WAJIB** mengikuti siklus hemat token berikut:
 
 ## 4. Peta Dokumentasi & Skills
 - **Status & Keputusan**: `docs/PROGRESS.md` · `docs/OPEN_DECISIONS.md` · `docs/adr/`
-- **Spesifikasi**: `docs/00-product-and-specs.md` · `docs/01-architecture.md` · `docs/02-database-erd.md` · `docs/03-api-contract.md` · `docs/04-ui-ux-design-system.md` · `docs/05-testing-and-qa.md`
+- **Spesifikasi**: `docs/00-product-and-specs.md` · `docs/01-architecture.md` · `docs/02-database-erd.md` · `docs/03-api-contract.md` · `docs/04-ui-ux-design-system.md` · `docs/05-testing-and-qa.md` · `docs/08-qa-real-test-and-ux-flows.md`
 - **Eksekusi & Kuota**: `docs/06-model-effort-strategy.md` · `docs/07-roadmap-and-tasks.md`
 - **Skills (`.agents/skills/`)**: `session-handoff`, `rust-backend`, `rust-web-ssr`, `android-compose`, `qris-payment-integrity`
