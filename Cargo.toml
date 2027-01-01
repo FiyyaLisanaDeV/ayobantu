@@ -36,16 +36,26 @@ chrono-tz = "0.10"
 thiserror = "2"
 utoipa = { version = "5", features = ["chrono", "uuid"] }
 
-# Runtime, HTTP, DB, Redis, and observability
+# Runtime, HTTP, DB, Redis, crypto, and observability
 anyhow = "1"
+async-trait = "0.1"
 axum = "0.8"
+base64 = "0.22"
 deadpool-redis = { version = "0.22", features = ["rt_tokio_1"] }
 dotenvy = "0.15"
+hex = "0.4"
+jsonwebtoken = "9"
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+sha2 = "0.10"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "migrate", "macros"] }
+subtle = "2"
 tokio = { version = "1", features = ["full"] }
+tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
+uuid = { version = "1", features = ["v4", "serde"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -7,9 +7,25 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-ayobantu-domain.workspace = true
+async-trait.workspace = true
 ayobantu-db.workspace = true
+ayobantu-domain.workspace = true
 ayobantu-payment.workspace = true
+base64.workspace = true
+chrono.workspace = true
+deadpool-redis.workspace = true
+hex.workspace = true
+jsonwebtoken.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
 
 [lints]
 workspace = true

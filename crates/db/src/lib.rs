@@ -3,6 +3,7 @@
 pub mod config;
 pub mod pool;
 pub mod seed;
+pub mod users;
 
 pub use config::{
     ConfigError, DEFAULT_DATABASE_MAX_CONNECTIONS, DEFAULT_REDIS_KEY_PREFIX, DbConfig, InfraConfig,
@@ -13,3 +14,4 @@ pub use pool::{
     prefixed_key,
 };
 pub use seed::{DEV_SEED_SQL, run_migrations, seed_dev_data};
+pub use users::{UserRecord, UserRepo};

@@ -5,14 +5,14 @@
 
 ## Ringkasan Progres Keseluruhan
 
-- **Fase Saat Ini**: **Sprint 0 — Selesai (`T0.1`–`T0.6` · 100%) · Siap Masuk Sprint 1**
-- **Progres Total**: `6 / 60` tiket selesai (**10,0%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T1.1`** (*Modul `auth` — Google JWKS, API Bearer Token & Web Session + CSRF* · Effort: **`MEDIUM`**)
+- **Fase Saat Ini**: **Sprint 1 — Berjalan (`T1.1` selesai)**
+- **Progres Total**: `7 / 60` tiket selesai (**11,7%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T1.2`** (*RBAC Axum Extractors, Scoping `user_hospitals`, Logout & Hapus Akun `/me`* · Effort: **`MEDIUM`**)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
 | **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 6 | 6 | 100% |
-| **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 0 | 9 | 0% |
+| **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 1 | 9 | 11% |
 | **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 0 | 10 | 0% |
 | **Sprint 3** | Distribusi FIFO, Kanban 4 Kolom, API Petugas & Dashboard Manager | 0 | 10 | 0% |
 | **Sprint 4** | Android Kotlin Compose (Nasabah + Petugas Offline + Permintaan Khusus) & FCM | 0 | 10 | 0% |
@@ -47,7 +47,7 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 - [x] `T0.6` · `DONE` · `MEDIUM` — GitHub Actions CI + Multi-Stage Dockerfile + Site-Only Nginx Vhost
 
 ### Sprint 1
-- [ ] `T1.1` · `TODO` · `MEDIUM` — Modul `auth` (Google JWKS, API Bearer Token, Web Session & CSRF)
+- [x] `T1.1` · `DONE` · `MEDIUM` — Modul `auth` (Google JWKS, API Bearer Token, Web Session & CSRF)
 - [ ] `T1.2` · `TODO` · `MEDIUM` — RBAC Axum Extractors, Scoping `user_hospitals`, Logout & `/me`
 - [ ] `T1.3` · `TODO` · `HIGH` — 2FA TOTP Wajib Manager/Admin & Append-Only `audit_logs` Writer
 - [ ] `T1.4` · `TODO` · `MEDIUM` — *Golden Pattern CRUD* (`hospitals` & `wards`)
@@ -115,6 +115,12 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ---
 
 ## Handoff Log (Terbaru di Atas)
+
+- **[2027-01-01] T1.1 (DONE · Effort: MEDIUM)**
+  - **Files**: `Cargo.toml`, `Cargo.lock`, `crates/db/src/users.rs`, `crates/services/src/auth/{mod,config,google,store}.rs`, `crates/api/src/{lib,error,auth}.rs`, `crates/web/src/{lib,csrf}.rs`, `crates/server/src/main.rs`
+  - **Verified**: `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` (23/23 passed, exit 0)
+  - **Notes/Gotchas**: `JwksGoogleVerifier` (RS256 + 1h cache) & `MockGoogleVerifier` (`GOOGLE_AUTH_MOCK_ENABLED`), SHA-256 hashed opaque Bearer tokens di Redis berprefix `ayobantu:`, Web session cookie (`HttpOnly; SameSite=Lax; Secure`) + `csrf_guard` constant-time, rate-limiting pada `POST /api/v1/auth/google`.
+  - **Next Suggested**: `T1.2` (Effort: `MEDIUM` — Gemini Helium `Medium`)
 
 - **[2027-01-01] T0.6 (DONE · Effort: MEDIUM)**
   - **Files**: `.github/workflows/ci.yml`, `infra/Dockerfile`, `infra/nginx/ayobantu.conf`, `docs/PROGRESS.md`

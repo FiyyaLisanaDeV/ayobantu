@@ -1,0 +1,428 @@
+//! Core authentication service: Google Sign-In, SHA-256 opaque API Bearer tokens,
+//! Redis Web sessions with CSRF tokens, and rate limiting.
+
+pub mod config;
+pub mod google;
+pub mod store;
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use ayobantu_db::{DbError, UserRecord, UserRepo};
+use ayobantu_domain::UserRole;
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use rand::RngCore;
+use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
+use thiserror::Error;
+use uuid::Uuid;
+
+pub use config::AuthConfig;
+pub use google::{GoogleClaims, GoogleTokenVerifier, JwksGoogleVerifier, MockGoogleVerifier};
+pub use store::{ApiTokenSession, AuthStore, InMemoryAuthStore, RedisAuthStore, WebSession};
+
+/// Cookie name used for Web SSR authenticated sessions.
+pub const WEB_SESSION_COOKIE_NAME: &str = "ayobantu_session";
+
+#[derive(Debug, Error)]
+pub enum AuthError {
+    #[error("invalid google id token: {0}")]
+    InvalidGoogleToken(String),
+
+    #[error("google auth provider unavailable: {0}")]
+    ProviderUnavailable(String),
+
+    #[error("account is inactive")]
+    AccountInactive,
+
+    #[error("too many authentication requests")]
+    RateLimited,
+
+    #[error("unauthenticated")]
+    Unauthenticated,
+
+    #[error("invalid csrf token")]
+    InvalidCsrf,
+
+    #[error("database error: {0}")]
+    Database(#[from] DbError),
+
+    #[error("auth store error: {0}")]
+    Store(String),
+}
+
+/// Authenticated user summary returned after login.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthenticatedUser {
+    pub id: Uuid,
+    pub email: String,
+    pub name: String,
+    pub role: UserRole,
+    pub totp_enabled: bool,
+}
+
+impl From<UserRecord> for AuthenticatedUser {
+    fn from(u: UserRecord) -> Self {
+        let role = u.parsed_role();
+        Self {
+            id: u.id,
+            email: u.email,
+            name: u.name,
+            role,
+            totp_enabled: u.totp_enabled_at.is_some(),
+        }
+    }
+}
+
+/// Result of `POST /api/v1/auth/google`.
+#[derive(Debug, Clone)]
+pub struct GoogleLoginOutput {
+    pub bearer_token: String,
+    pub user: AuthenticatedUser,
+}
+
+/// Persistence port for user upsert & device tokens (implemented by `UserRepo` and test fakes).
+#[async_trait]
+pub trait UserStore: Send + Sync {
+    async fn upsert_from_google(
+        &self,
+        google_sub: &str,
+        email: &str,
+        name: &str,
+    ) -> Result<UserRecord, AuthError>;
+
+    async fn upsert_device_token(
+        &self,
+        user_id: Uuid,
+        token: &str,
+        platform: &str,
+    ) -> Result<(), AuthError>;
+}
+
+#[async_trait]
+impl UserStore for UserRepo {
+    async fn upsert_from_google(
+        &self,
+        google_sub: &str,
+        email: &str,
+        name: &str,
+    ) -> Result<UserRecord, AuthError> {
+        Ok(self.upsert_from_google(google_sub, email, name).await?)
+    }
+
+    async fn upsert_device_token(
+        &self,
+        user_id: Uuid,
+        token: &str,
+        platform: &str,
+    ) -> Result<(), AuthError> {
+        Ok(self.upsert_device_token(user_id, token, platform).await?)
+    }
+}
+
+#[derive(Clone)]
+pub struct AuthService {
+    config: AuthConfig,
+    users: Arc<dyn UserStore>,
+    store: Arc<dyn AuthStore>,
+    google: Arc<dyn GoogleTokenVerifier>,
+}
+
+impl AuthService {
+    pub fn new(
+        config: AuthConfig,
+        users: Arc<dyn UserStore>,
+        store: Arc<dyn AuthStore>,
+        google: Arc<dyn GoogleTokenVerifier>,
+    ) -> Self {
+        Self {
+            config,
+            users,
+            store,
+            google,
+        }
+    }
+
+    pub fn config(&self) -> &AuthConfig {
+        &self.config
+    }
+
+    /// Enforces per-client rate limiting on authentication endpoints.
+    pub async fn check_auth_rate_limit(&self, client_key: &str) -> Result<(), AuthError> {
+        let bucket = format!("auth_google:{client_key}");
+        let count = self
+            .store
+            .increment_rate_limit(&bucket, self.config.auth_rate_limit_window_secs)
+            .await?;
+        if count > self.config.auth_rate_limit_max {
+            return Err(AuthError::RateLimited);
+        }
+        Ok(())
+    }
+
+    /// Verifies Google ID token, auto-registers `customer` on first login, optionally stores FCM token,
+    /// and issues a 256-bit opaque API Bearer token (only its SHA-256 hash is stored).
+    pub async fn login_with_google(
+        &self,
+        id_token: &str,
+        fcm_token: Option<&str>,
+        platform: Option<&str>,
+    ) -> Result<GoogleLoginOutput, AuthError> {
+        let claims = self.google.verify(id_token).await?;
+        let user_rec = self
+            .users
+            .upsert_from_google(&claims.sub, &claims.email, &claims.name)
+            .await?;
+
+        if !user_rec.is_active || user_rec.deleted_at.is_some() {
+            return Err(AuthError::AccountInactive);
+        }
+
+        if let Some(fcm) = fcm_token.map(str::trim).filter(|s| !s.is_empty()) {
+            let plat = platform.unwrap_or("android");
+            self.users
+                .upsert_device_token(user_rec.id, fcm, plat)
+                .await?;
+        }
+
+        let user: AuthenticatedUser = user_rec.into();
+        let raw_token = generate_random_token();
+        let token_hash = hash_token(&raw_token);
+        let session = ApiTokenSession {
+            user_id: user.id,
+            role: user.role,
+            totp_verified: false,
+        };
+
+        self.store
+            .put_api_token(&token_hash, &session, self.config.api_token_ttl_secs)
+            .await?;
+
+        Ok(GoogleLoginOutput {
+            bearer_token: raw_token,
+            user,
+        })
+    }
+
+    /// Resolves an opaque Bearer token by hashing it with SHA-256 and looking up the session.
+    pub async fn authenticate_bearer(&self, raw_token: &str) -> Result<ApiTokenSession, AuthError> {
+        let trimmed = raw_token.trim();
+        if trimmed.is_empty() {
+            return Err(AuthError::Unauthenticated);
+        }
+        let token_hash = hash_token(trimmed);
+        self.store
+            .get_api_token(&token_hash)
+            .await?
+            .ok_or(AuthError::Unauthenticated)
+    }
+
+    /// Creates a Redis-backed Web SSR session with a dedicated 256-bit CSRF token.
+    pub async fn create_web_session(
+        &self,
+        user_id: Uuid,
+        role: UserRole,
+    ) -> Result<WebSession, AuthError> {
+        let session = WebSession {
+            session_id: generate_random_token(),
+            user_id,
+            role,
+            csrf_token: generate_random_token(),
+            totp_verified: false,
+        };
+        self.store
+            .put_web_session(&session, self.config.web_session_ttl_secs)
+            .await?;
+        Ok(session)
+    }
+
+    pub async fn get_web_session(&self, session_id: &str) -> Result<Option<WebSession>, AuthError> {
+        if session_id.trim().is_empty() {
+            return Ok(None);
+        }
+        self.store.get_web_session(session_id).await
+    }
+
+    /// Builds a hardened `Set-Cookie` header value (`HttpOnly; SameSite=Lax; Path=/` + optional `Secure`).
+    pub fn build_session_cookie(&self, session_id: &str) -> String {
+        let secure = if self.config.session_cookie_secure {
+            "; Secure"
+        } else {
+            ""
+        };
+        format!(
+            "{WEB_SESSION_COOKIE_NAME}={session_id}; HttpOnly; SameSite=Lax; Path=/; Max-Age={}{secure}",
+            self.config.web_session_ttl_secs
+        )
+    }
+
+    /// Constant-time CSRF token comparison against the active Web session.
+    pub fn verify_csrf(session: &WebSession, candidate: &str) -> Result<(), AuthError> {
+        let expected = session.csrf_token.as_bytes();
+        let provided = candidate.as_bytes();
+        if expected.len() == provided.len() && bool::from(expected.ct_eq(provided)) {
+            Ok(())
+        } else {
+            Err(AuthError::InvalidCsrf)
+        }
+    }
+}
+
+/// Generates a 256-bit cryptographically random URL-safe opaque token.
+pub fn generate_random_token() -> String {
+    let mut bytes = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// Computes the hex-encoded SHA-256 digest of an opaque Bearer token.
+pub fn hash_token(raw_token: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(raw_token.as_bytes());
+    hex::encode(hasher.finalize())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::Utc;
+    use std::collections::HashMap;
+    use tokio::sync::RwLock;
+
+    #[derive(Default)]
+    struct FakeUserStore {
+        users: RwLock<HashMap<String, UserRecord>>,
+        devices: RwLock<Vec<(Uuid, String, String)>>,
+    }
+
+    #[async_trait]
+    impl UserStore for FakeUserStore {
+        async fn upsert_from_google(
+            &self,
+            google_sub: &str,
+            email: &str,
+            name: &str,
+        ) -> Result<UserRecord, AuthError> {
+            let mut map = self.users.write().await;
+            let now = Utc::now();
+            let entry = map
+                .entry(google_sub.to_string())
+                .and_modify(|u| {
+                    u.email = email.to_string();
+                    u.name = name.to_string();
+                    u.updated_at = now;
+                })
+                .or_insert_with(|| UserRecord {
+                    id: Uuid::new_v4(),
+                    google_sub: Some(google_sub.to_string()),
+                    email: email.to_string(),
+                    name: name.to_string(),
+                    phone: None,
+                    role: "customer".to_string(),
+                    totp_enabled_at: None,
+                    is_active: true,
+                    deleted_at: None,
+                    created_at: now,
+                    updated_at: now,
+                });
+            Ok(entry.clone())
+        }
+
+        async fn upsert_device_token(
+            &self,
+            user_id: Uuid,
+            token: &str,
+            platform: &str,
+        ) -> Result<(), AuthError> {
+            self.devices
+                .write()
+                .await
+                .push((user_id, token.to_string(), platform.to_string()));
+            Ok(())
+        }
+    }
+
+    fn test_service(
+        rate_limit_max: u64,
+    ) -> (AuthService, Arc<FakeUserStore>, Arc<InMemoryAuthStore>) {
+        let users = Arc::new(FakeUserStore::default());
+        let store = Arc::new(InMemoryAuthStore::default());
+        let cfg = AuthConfig {
+            google_client_id: "test-client".into(),
+            google_jwks_url: "https://example.invalid/certs".into(),
+            google_auth_mock_enabled: true,
+            session_cookie_secure: true,
+            api_token_ttl_secs: 3600,
+            web_session_ttl_secs: 3600,
+            auth_rate_limit_max: rate_limit_max,
+            auth_rate_limit_window_secs: 60,
+        };
+        let svc = AuthService::new(
+            cfg,
+            users.clone(),
+            store.clone(),
+            Arc::new(MockGoogleVerifier),
+        );
+        (svc, users, store)
+    }
+
+    #[tokio::test]
+    async fn google_login_auto_creates_customer_and_hashes_bearer_token() {
+        let (svc, users, store) = test_service(10);
+        let out = svc
+            .login_with_google(
+                "mock:sub-123:nasabah@example.com:Budi Santoso",
+                Some("fcm-token-abc"),
+                Some("android"),
+            )
+            .await;
+
+        assert!(out.is_ok());
+        if let Ok(res) = out {
+            assert_eq!(res.user.role, UserRole::Customer);
+            assert_eq!(res.user.email, "nasabah@example.com");
+
+            // Raw token is NOT stored directly; only its SHA-256 hash resolves.
+            assert!(
+                store
+                    .get_api_token(&res.bearer_token)
+                    .await
+                    .ok()
+                    .flatten()
+                    .is_none()
+            );
+            let resolved = svc.authenticate_bearer(&res.bearer_token).await;
+            assert!(resolved.is_ok());
+            assert_eq!(resolved.ok().map(|s| s.user_id), Some(res.user.id));
+            assert_eq!(users.devices.read().await.len(), 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn web_session_cookie_and_csrf_verification() {
+        let (svc, _, _) = test_service(10);
+        let uid = Uuid::new_v4();
+        let sess = svc.create_web_session(uid, UserRole::Customer).await;
+        assert!(sess.is_ok());
+        if let Ok(s) = sess {
+            let cookie = svc.build_session_cookie(&s.session_id);
+            assert!(cookie.contains("HttpOnly"));
+            assert!(cookie.contains("SameSite=Lax"));
+            assert!(cookie.contains("Secure"));
+            assert!(AuthService::verify_csrf(&s, &s.csrf_token).is_ok());
+            assert!(AuthService::verify_csrf(&s, "wrong-csrf").is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn auth_rate_limit_blocks_after_threshold() {
+        let (svc, _, _) = test_service(2);
+        assert!(svc.check_auth_rate_limit("127.0.0.1").await.is_ok());
+        assert!(svc.check_auth_rate_limit("127.0.0.1").await.is_ok());
+        assert!(matches!(
+            svc.check_auth_rate_limit("127.0.0.1").await,
+            Err(AuthError::RateLimited)
+        ));
+    }
+}

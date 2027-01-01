@@ -2,12 +2,20 @@
 
 mod config;
 
+use std::sync::Arc;
+
 use anyhow::{Context, Result};
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
-use ayobantu_db::{DbPools, check_pg_health, check_redis_health};
+use ayobantu_api::{ApiState, api_router};
+use ayobantu_db::{DbPools, UserRepo, check_pg_health, check_redis_health};
+use ayobantu_services::{
+    AuthConfig, AuthService, GoogleTokenVerifier, JwksGoogleVerifier, MockGoogleVerifier,
+    RedisAuthStore,
+};
+use ayobantu_web::{WebState, web_router};
 use serde::Serialize;
 use tokio::net::TcpListener;
 use tokio::signal;
@@ -44,12 +52,36 @@ async fn main() -> Result<()> {
     let pools = DbPools::from_config_lazy(&cfg.infra)
         .context("failed to initialize PostgreSQL/Redis pools")?;
 
+    let auth_cfg = AuthConfig::from_env();
+    let google_verifier: Arc<dyn GoogleTokenVerifier> = if auth_cfg.google_auth_mock_enabled {
+        tracing::warn!("GOOGLE_AUTH_MOCK_ENABLED=true — using MockGoogleVerifier");
+        Arc::new(MockGoogleVerifier)
+    } else {
+        Arc::new(JwksGoogleVerifier::new(
+            auth_cfg.google_client_id.clone(),
+            auth_cfg.google_jwks_url.clone(),
+        ))
+    };
+
+    let auth_service = AuthService::new(
+        auth_cfg,
+        Arc::new(UserRepo::new(pools.pg.clone())),
+        Arc::new(RedisAuthStore::new(pools.clone())),
+        google_verifier,
+    );
+
     let state = AppState { pools };
-    let app = Router::new()
+    let health_routes = Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
-        .layer(TraceLayer::new_for_http())
         .with_state(state);
+
+    let app = health_routes
+        .merge(api_router(ApiState {
+            auth: auth_service.clone(),
+        }))
+        .merge(web_router(WebState { auth: auth_service }))
+        .layer(TraceLayer::new_for_http());
 
     let addr = cfg.socket_addr()?;
     let listener = TcpListener::bind(addr)
