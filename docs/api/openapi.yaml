@@ -2195,6 +2195,181 @@
           }
         }
       }
+    },
+    "/api/v1/webhooks/qris": {
+      "post": {
+        "tags": [
+          "webhooks"
+        ],
+        "summary": "`POST /api/v1/webhooks/qris` — Dual-format QRIS webhook (`merchant_relay` & `structured_acquirer`).",
+        "operationId": "qris_webhook",
+        "parameters": [
+          {
+            "name": "X-QRIS-Signature",
+            "in": "header",
+            "description": "HMAC-SHA256 hex digest atas '{timestamp}.{raw_body}'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-QRIS-Timestamp",
+            "in": "header",
+            "description": "Unix epoch detik (UTC), toleransi ±300 detik",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Payload JSON dual-format: merchant_relay atau structured_acquirer",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Webhook diproses secara idempoten (paid, late_review, duplicate, ignored, atau unmatched)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrisWebhookResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload JSON tidak valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Signature HMAC-SHA256 atau timestamp tidak valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nominal pembayaran tidak cocok dengan tagihan (AMOUNT_MISMATCH)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Melebihi batas permintaan webhook",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/qris/heartbeat": {
+      "post": {
+        "tags": [
+          "webhooks"
+        ],
+        "summary": "`POST /api/v1/webhooks/qris/heartbeat` — Health ping from Merchant Relay Android app.",
+        "operationId": "qris_relay_heartbeat",
+        "parameters": [
+          {
+            "name": "X-QRIS-Signature",
+            "in": "header",
+            "description": "HMAC-SHA256 hex digest atas '{timestamp}.{raw_body}'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-QRIS-Timestamp",
+            "in": "header",
+            "description": "Unix epoch detik (UTC), toleransi ±300 detik",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelayHeartbeatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Heartbeat relay tersimpan di Redis (TTL 600 detik)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelayHeartbeatResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload heartbeat tidak valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Signature HMAC-SHA256 atau timestamp tidak valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Melebihi batas permintaan heartbeat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3099,6 +3274,137 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "QrisWebhookResponse": {
+        "type": "object",
+        "description": "Response envelope for `POST /api/v1/webhooks/qris`.",
+        "required": [
+          "status",
+          "event_key"
+        ],
+        "properties": {
+          "amount": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Rupiah"
+              }
+            ]
+          },
+          "event_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "event_key": {
+            "type": "string"
+          },
+          "order_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "payment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "Processing status: `paid`, `late_review`, `duplicate`, `ignored`, or `unmatched`."
+          }
+        }
+      },
+      "RelayHeartbeatRequest": {
+        "type": "object",
+        "description": "Request schema documented in OpenAPI for `POST /api/v1/webhooks/qris/heartbeat`.",
+        "required": [
+          "device_id",
+          "listener_connected",
+          "app_version"
+        ],
+        "properties": {
+          "app_version": {
+            "type": "string"
+          },
+          "battery_pct": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "device_id": {
+            "type": "string"
+          },
+          "listener_connected": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RelayHeartbeatResponse": {
+        "type": "object",
+        "description": "Response envelope for `POST /api/v1/webhooks/qris/heartbeat`.",
+        "required": [
+          "status",
+          "device_id",
+          "listener_connected",
+          "app_version",
+          "received_at",
+          "ttl_seconds"
+        ],
+        "properties": {
+          "app_version": {
+            "type": "string"
+          },
+          "battery_pct": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "device_id": {
+            "type": "string"
+          },
+          "listener_connected": {
+            "type": "boolean"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "ttl_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },

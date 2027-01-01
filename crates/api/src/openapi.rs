@@ -23,6 +23,7 @@ use crate::programs::{
     PackageResponse, ProgramResponse, PublicPackageItem, PublicProgramDetailResponse,
     PublicStorySlideItem, UpdatePackageRequest, UpdateProgramRequest,
 };
+use crate::webhooks::{QrisWebhookResponse, RelayHeartbeatRequest, RelayHeartbeatResponse};
 
 /// Central OpenAPI specification for AyoBantu REST API.
 #[derive(OpenApi)]
@@ -65,6 +66,8 @@ use crate::programs::{
         crate::orders::create_order,
         crate::orders::list_orders,
         crate::orders::get_order,
+        crate::webhooks::qris_webhook,
+        crate::webhooks::qris_relay_heartbeat,
     ),
     components(schemas(
         ApiErrorCode,
@@ -105,6 +108,9 @@ use crate::programs::{
         OrderResponse,
         OrderDetailResponse,
         OrderListResponse,
+        QrisWebhookResponse,
+        RelayHeartbeatRequest,
+        RelayHeartbeatResponse,
     ))
 )]
 pub struct ApiDoc;

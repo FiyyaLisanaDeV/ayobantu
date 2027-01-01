@@ -6,6 +6,7 @@ use axum::response::{IntoResponse, Response};
 use ayobantu_domain::{ApiErrorCode, ApiErrorResponse};
 use ayobantu_services::{
     AuthError, HomeServiceError, HospitalServiceError, OrderServiceError, ProgramServiceError,
+    WebhookServiceError,
 };
 
 #[derive(Debug)]
@@ -114,6 +115,27 @@ impl From<OrderServiceError> for ApiError {
             OrderServiceError::Database(_) => Self::new(
                 ApiErrorCode::InternalError,
                 "Terjadi kesalahan saat memproses pesanan.",
+            ),
+        }
+    }
+}
+
+impl From<WebhookServiceError> for ApiError {
+    fn from(err: WebhookServiceError) -> Self {
+        match err {
+            WebhookServiceError::InvalidSignature(msg) => {
+                Self::new(ApiErrorCode::InvalidWebhookSignature, msg)
+            }
+            WebhookServiceError::Validation(msg) => Self::new(ApiErrorCode::ValidationError, msg),
+            WebhookServiceError::AmountMismatch { expected, actual } => Self::new(
+                ApiErrorCode::AmountMismatch,
+                format!(
+                    "Nominal pembayaran tidak cocok: diharapkan Rp{expected}, diterima Rp{actual}."
+                ),
+            ),
+            WebhookServiceError::Database(_) | WebhookServiceError::RuntimeStore(_) => Self::new(
+                ApiErrorCode::InternalError,
+                "Terjadi kesalahan saat memproses webhook pembayaran QRIS.",
             ),
         }
     }

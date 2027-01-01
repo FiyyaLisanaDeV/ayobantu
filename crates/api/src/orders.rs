@@ -617,6 +617,7 @@ pub(crate) mod tests {
             programs: crate::programs::tests::noop_program_service(),
             home: crate::home::tests::noop_home_service(),
             orders: OrderService::new(order_store.clone()),
+            webhooks: ayobantu_services::WebhookService::noop_for_test(),
         });
 
         (app, pkg_id, order_store, tok_a, tok_b)

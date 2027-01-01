@@ -416,6 +416,7 @@ mod tests {
             programs: crate::programs::tests::noop_program_service(),
             home: crate::home::tests::noop_home_service(),
             orders: crate::orders::tests::noop_order_service(),
+            webhooks: ayobantu_services::WebhookService::noop_for_test(),
         })
     }
 

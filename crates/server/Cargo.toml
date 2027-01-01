@@ -15,6 +15,7 @@ anyhow.workspace = true
 axum.workspace = true
 ayobantu-api.workspace = true
 ayobantu-db.workspace = true
+ayobantu-payment.workspace = true
 ayobantu-services.workspace = true
 ayobantu-web.workspace = true
 ayobantu-worker.workspace = true

@@ -5,15 +5,15 @@
 
 ## Ringkasan Progres Keseluruhan
 
-- **Fase Saat Ini**: **Sprint 1 & Sprint 2 — Berjalan (`T2.2` selesai)**
-- **Progres Total**: `14 / 60` tiket selesai (**23,3%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T2.3`** (Webhook QRIS Dual-Format · Effort: **`HIGH`**), **`T2.5`** (Endpoint Pembayaran Nasabah · Effort: **`MEDIUM`**), atau **`T1.7`** (*Golden Pattern Web SSR* — Layout + Beranda `/` · Effort: **`MEDIUM`**)
+- **Fase Saat Ini**: **Sprint 1 & Sprint 2 — Berjalan (`T2.3` selesai)**
+- **Progres Total**: `15 / 60` tiket selesai (**25,0%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T2.4`** (`crates/worker` Expiry 15m, Rekonsiliasi 10m & Watchdog 5m · Effort: **`MEDIUM`**), **`T2.5`** (Endpoint Pembayaran Nasabah & SSE · Effort: **`MEDIUM`**), atau **`T1.7`** (*Golden Pattern Web SSR* — Layout + Beranda `/` · Effort: **`MEDIUM`**)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
 | **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 6 | 6 | 100% |
 | **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 6 | 9 | 67% |
-| **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 2 | 10 | 20% |
+| **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 3 | 10 | 30% |
 | **Sprint 3** | Distribusi FIFO, Kanban 4 Kolom, API Petugas & Dashboard Manager | 0 | 10 | 0% |
 | **Sprint 4** | Android Kotlin Compose (Nasabah + Petugas Offline + Permintaan Khusus) & FCM | 0 | 10 | 0% |
 | **Sprint 5** | Dashboard Admin, Keuangan/History/Modal/Margin, Refund & Hardening | 0 | 9 | 0% |
@@ -60,7 +60,7 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ### Sprint 2
 - [ ] `T2.1` · `IN_PROGRESS` · `MEDIUM` — Modul `order` Backend (Harga Server, Idempotency-Key, Anti-IDOR)
 - [x] `T2.2` · `DONE` · `HIGH` — `crates/payment` (`PaymentGateway`, `OwnQrisGateway`, `MockQrisGateway`, Kode Unik Rp1–999)
-- [ ] `T2.3` · `TODO` · `HIGH` — Webhook `POST /api/v1/webhooks/qris` (HMAC-SHA256, Idempoten, `LATE_REVIEW`)
+- [x] `T2.3` · `DONE` · `HIGH` — Webhook `POST /api/v1/webhooks/qris` (HMAC-SHA256, Idempoten, `LATE_REVIEW`)
 - [ ] `T2.4` · `TODO` · `MEDIUM` — `crates/worker` (Expiry 15m & Rekonsiliasi QRIS 10m)
 - [ ] `T2.5` · `TODO` · `MEDIUM` — Endpoint Pembayaran Nasabah & QR SVG Generator
 - [ ] `T2.6` · `TODO` · `MEDIUM` — Web SSR `/program/{slug}` (Form Pesan Multi-Paket)
@@ -115,6 +115,12 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ---
 
 ## Handoff Log (Terbaru di Atas)
+
+- **[2027-01-01] T2.3 (DONE · Effort: HIGH)**
+  - **Files**: `crates/db/src/{payments,lib}.rs`, `crates/services/src/{webhooks,lib}.rs`, `crates/api/{Cargo.toml,src/{webhooks,error,lib,openapi,auth,rbac,hospitals,programs,home,orders}.rs}`, `crates/server/{Cargo.toml,src/main.rs}`, `docs/api/openapi.yaml`, `docs/PROGRESS.md`
+  - **Verified**: `cargo test -p ayobantu-api webhook` (6/6 passed); `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` (89/89 passed, exit 0); OpenAPI anti-PUB check clean
+  - **Notes/Gotchas**: `POST /api/v1/webhooks/qris` & `/heartbeat` membaca raw `Bytes` sebelum deserialisasi JSON, verifikasi HMAC-SHA256 constant-time + replay window ±300s (`401 INVALID_WEBHOOK_SIGNATURE`) + rate limit; transaksi tunggal PostgreSQL memakai `INSERT INTO payment_events ... ON CONFLICT (event_key) DO NOTHING RETURNING id`, `SELECT ... FOR UPDATE` pada `payments` & `orders`, validasi `paid_amount == payment.amount` (`409 AMOUNT_MISMATCH` / `200 unmatched`), transisi `PENDING -> PAID` (+ Redis Pub/Sub `ayobantu:payment:paid:{payment_id}` & `audit_logs`) atau `EXPIRED -> LATE_REVIEW`; heartbeat tersimpan di `ayobantu:qris:relay:heartbeat` TTL 600s.
+  - **Next Suggested**: `T2.4` (Effort: `MEDIUM` — `crates/worker` Expiry 15m, Rekonsiliasi 10m & Watchdog 5m) atau `T2.5` (Effort: `MEDIUM` — Endpoint Pembayaran Nasabah & SSE)
 
 - **[2027-01-01] T2.2 (DONE · Effort: HIGH)**
   - **Files**: `Cargo.toml`, `crates/db/migrations/20270102000001_payment_triage_fields.sql`, `crates/db/src/{payments,lib}.rs`, `crates/payment/{Cargo.toml,src/{lib,error,emvco,notification_matcher,hmac,gateway,allocator}.rs}`, `docs/PROGRESS.md`

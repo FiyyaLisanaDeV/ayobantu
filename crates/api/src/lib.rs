@@ -8,10 +8,13 @@ pub mod openapi;
 pub mod orders;
 pub mod programs;
 pub mod rbac;
+pub mod webhooks;
 
 use axum::Router;
 use axum::routing::{get, post};
-use ayobantu_services::{AuthService, HomeService, HospitalService, OrderService, ProgramService};
+use ayobantu_services::{
+    AuthService, HomeService, HospitalService, OrderService, ProgramService, WebhookService,
+};
 
 pub use error::ApiError;
 pub use openapi::ApiDoc;
@@ -25,6 +28,7 @@ pub struct ApiState {
     pub programs: ProgramService,
     pub home: HomeService,
     pub orders: OrderService,
+    pub webhooks: WebhookService,
 }
 
 /// Builds the `/api/v1` REST API router.
@@ -44,6 +48,11 @@ pub fn api_router(state: ApiState) -> Router {
             get(orders::list_orders).post(orders::create_order),
         )
         .route("/api/v1/orders/{code}", get(orders::get_order))
+        .route("/api/v1/webhooks/qris", post(webhooks::qris_webhook))
+        .route(
+            "/api/v1/webhooks/qris/heartbeat",
+            post(webhooks::qris_relay_heartbeat),
+        )
         .route(
             "/api/v1/admin/hospitals",
             get(hospitals::admin_list_hospitals).post(hospitals::admin_create_hospital),

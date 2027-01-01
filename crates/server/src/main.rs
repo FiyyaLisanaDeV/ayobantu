@@ -11,12 +11,17 @@ use axum::routing::get;
 use axum::{Json, Router};
 use ayobantu_api::{ApiState, api_router};
 use ayobantu_db::{
-    DbPools, HospitalRepo, OrderRepo, PackageRepo, ProgramRepo, StatsRepo, StorySlideRepo,
-    UserRepo, WardRepo, check_pg_health, check_redis_health,
+    DbPools, HospitalRepo, OrderRepo, PackageRepo, PaymentRepo, ProgramRepo, StatsRepo,
+    StorySlideRepo, UserRepo, WardRepo, check_pg_health, check_redis_health,
+};
+use ayobantu_payment::{
+    DEFAULT_WEBHOOK_TOLERANCE_SECONDS, MockQrisGateway, OwnQrisConfig, OwnQrisGateway,
+    PaymentGateway,
 };
 use ayobantu_services::{
     AuthConfig, AuthService, GoogleTokenVerifier, HomeService, HospitalService, JwksGoogleVerifier,
-    MockGoogleVerifier, OrderService, ProgramService, RedisAuthStore,
+    MockGoogleVerifier, OrderService, ProgramService, RedisAuthStore, RedisWebhookRuntimeStore,
+    WebhookService,
 };
 use ayobantu_web::{WebState, web_router};
 use serde::Serialize;
@@ -95,6 +100,7 @@ async fn main() -> Result<()> {
         Arc::new(StatsRepo::new(pools.pg.clone())),
     );
     let order_service = OrderService::new(Arc::new(OrderRepo::new(pools.pg.clone())));
+    let webhook_service = build_webhook_service(&cfg, &pools)?;
 
     let state = AppState { pools };
     let health_routes = Router::new()
@@ -109,6 +115,7 @@ async fn main() -> Result<()> {
             programs: program_service,
             home: home_service,
             orders: order_service,
+            webhooks: webhook_service,
         }))
         .merge(web_router(WebState { auth: auth_service }))
         .layer(TraceLayer::new_for_http());
@@ -132,6 +139,77 @@ async fn main() -> Result<()> {
 
     tracing::info!("ayobantu-server stopped gracefully");
     Ok(())
+}
+
+fn build_webhook_service(cfg: &ServerConfig, pools: &DbPools) -> Result<WebhookService> {
+    let qris_mode = std::env::var("QRIS_MODE").unwrap_or_else(|_| {
+        if cfg.is_production() {
+            "own_qris".into()
+        } else {
+            "mock".into()
+        }
+    });
+    let tolerance_seconds = std::env::var("QRIS_WEBHOOK_TOLERANCE_SECONDS")
+        .ok()
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .filter(|&v| v >= 0)
+        .unwrap_or(DEFAULT_WEBHOOK_TOLERANCE_SECONDS);
+
+    let webhook_secret = std::env::var("QRIS_WEBHOOK_SECRET")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let resolved_secret = match webhook_secret {
+        Some(secret) => secret,
+        None if cfg.is_production() => {
+            anyhow::bail!("QRIS_WEBHOOK_SECRET wajib diisi di lingkungan production");
+        }
+        None => {
+            tracing::warn!(
+                "QRIS_WEBHOOK_SECRET tidak diset — memakai fallback lokal untuk development"
+            );
+            "dev-local-qris-webhook-secret".to_string()
+        }
+    };
+
+    let static_payload = std::env::var("QRIS_STATIC_PAYLOAD")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let gateway: Arc<dyn PaymentGateway> = if qris_mode.eq_ignore_ascii_case("mock") {
+        if cfg.is_production() {
+            anyhow::bail!("QRIS_MODE=mock tidak diizinkan di lingkungan production");
+        }
+        tracing::warn!("QRIS_MODE=mock — memakai MockQrisGateway");
+        Arc::new(MockQrisGateway::new(resolved_secret.clone()))
+    } else if let Some(static_qris_payload) = static_payload {
+        let own = OwnQrisGateway::new(OwnQrisConfig {
+            static_qris_payload,
+            api_base_url: std::env::var("QRIS_API_BASE_URL").ok(),
+            api_key: std::env::var("QRIS_API_KEY").ok(),
+            webhook_secret: resolved_secret.clone(),
+            webhook_tolerance_seconds: tolerance_seconds,
+        })
+        .context("failed to initialize OwnQrisGateway")?;
+        Arc::new(own)
+    } else if cfg.is_production() {
+        anyhow::bail!("QRIS_STATIC_PAYLOAD wajib diisi untuk OwnQrisGateway di production");
+    } else {
+        tracing::warn!(
+            "QRIS_STATIC_PAYLOAD tidak diset — fallback ke MockQrisGateway untuk development"
+        );
+        Arc::new(MockQrisGateway::new(resolved_secret.clone()))
+    };
+
+    Ok(WebhookService::new(
+        gateway,
+        resolved_secret,
+        tolerance_seconds,
+        Arc::new(PaymentRepo::new(pools.pg.clone())),
+        Arc::new(RedisWebhookRuntimeStore::new(pools.clone())),
+    ))
 }
 
 async fn healthz() -> (StatusCode, Json<HealthResponse>) {

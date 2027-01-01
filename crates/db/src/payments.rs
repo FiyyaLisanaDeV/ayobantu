@@ -6,19 +6,23 @@
 //! - Payment & triage fields (`confirmation_source`, `customer_reported_paid_at`,
 //!   `payment_events.{resolved_at, resolved_by, resolution_note}`).
 
-use ayobantu_domain::{PaymentStatus, Rupiah};
+use ayobantu_domain::{OrderStatus, PaymentStatus, Rupiah};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
+use crate::audit::AuditLogRepo;
+use crate::orders::OrderRecord;
 use crate::pool::DbError;
 
 /// Exact constraint name for the partial unique index enforcing unique `PENDING` amounts.
 pub const UQ_PAYMENTS_PENDING_AMOUNT: &str = "uq_payments_pending_amount";
 
 const PAYMENT_SELECT_COLUMNS: &str = "id, order_id, gateway_ref, method, unique_code, amount, mdr_fee, qr_string, status, confirmation_source, customer_reported_paid_at, rrn, expired_at, paid_at, created_at, updated_at";
+
+const ORDER_SELECT_COLUMNS: &str = "id, code, user_id, package_id, hospital_id, qty, unit_price, total, is_anonymous, recipient_message, recipient_message_status, idempotency_key, status, paid_at, created_at, updated_at";
 
 /// Row representation of `payments` (including additive triage fields from `T2.2`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromRow)]
@@ -91,6 +95,68 @@ pub enum InsertPendingPaymentOutcome {
     Inserted(Box<PaymentRecord>),
     /// PostgreSQL `23505` unique violation on `uq_payments_pending_amount`.
     AmountCollision,
+}
+
+/// How an incoming payment webhook matches a `payments` row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WebhookMatchKey {
+    /// Mode B (`structured_acquirer`): exact lookup on `payments.gateway_ref`.
+    GatewayRef(String),
+    /// Mode A (`merchant_relay`): exact lookup on `payments.amount` (`order.total + unique_code`).
+    ExactAmount(i64),
+}
+
+/// Validated, signature-verified webhook event ready for single-transaction DB processing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebhookProcessRequest {
+    pub event_key: String,
+    pub event_type: String,
+    pub payload: Value,
+    pub match_key: WebhookMatchKey,
+    pub paid_amount: i64,
+    pub paid_at: DateTime<Utc>,
+    pub confirmation_source: String,
+    pub rrn: Option<String>,
+}
+
+/// Outcome of the single-transaction webhook processing pipeline.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WebhookProcessOutcome {
+    /// `event_key` already existed in `payment_events`; zero state mutations performed.
+    Duplicate { event_key: String },
+    /// Normal payment settled (`PENDING -> PAID` on both `payments` & `orders`).
+    Paid {
+        event_id: Uuid,
+        payment_id: Uuid,
+        order_id: Uuid,
+        order_code: String,
+        amount: i64,
+        paid_at: DateTime<Utc>,
+    },
+    /// Payment arrived after expiry (`EXPIRED -> LATE_REVIEW`, order left for manager triage).
+    LateReview {
+        event_id: Uuid,
+        payment_id: Uuid,
+        order_id: Uuid,
+        order_code: String,
+        amount: i64,
+    },
+    /// `paid_amount != payment.amount`; event & audit recorded, payment/order state unchanged.
+    AmountMismatch {
+        event_id: Uuid,
+        payment_id: Uuid,
+        order_id: Uuid,
+        expected_amount: i64,
+        paid_amount: i64,
+    },
+    /// No matching `payments` row found; event & audit recorded for manager triage.
+    Unmatched { event_id: Uuid, paid_amount: i64 },
+    /// Payment was already in a terminal/non-pending state (e.g., already `PAID`).
+    Noop {
+        event_id: Uuid,
+        payment_id: Uuid,
+        reason: String,
+    },
 }
 
 fn pg_unique_constraint_name(err: &sqlx::Error) -> Option<&str> {
@@ -232,6 +298,333 @@ impl PaymentRepo {
             }
             Err(err) => Err(DbError::Postgres(err)),
         }
+    }
+
+    /// Processes a signature-verified QRIS payment webhook inside a single PostgreSQL transaction:
+    /// 1. Idempotency guard via `INSERT INTO payment_events ... ON CONFLICT (event_key) DO NOTHING RETURNING id`.
+    /// 2. Row locks on `payments` & `orders` via `SELECT ... FOR UPDATE`.
+    /// 3. Strict amount equality check (`paid_amount == payment.amount`).
+    /// 4. State transition (`PENDING -> PAID` or `EXPIRED -> LATE_REVIEW`) + append-only `audit_logs`.
+    pub async fn process_payment_webhook(
+        &self,
+        req: &WebhookProcessRequest,
+    ) -> Result<WebhookProcessOutcome, DbError> {
+        let mut tx = self.pool.begin().await?;
+
+        // 1. Atomic idempotency claim on `payment_events(event_key)`.
+        let inserted_event_id: Option<Uuid> = sqlx::query_scalar(
+            r#"
+            INSERT INTO payment_events (payment_id, event_key, event_type, payload, processing_status)
+            VALUES (NULL, $1, $2, $3, 'PROCESSED')
+            ON CONFLICT (event_key) DO NOTHING
+            RETURNING id
+            "#,
+        )
+        .bind(&req.event_key)
+        .bind(&req.event_type)
+        .bind(&req.payload)
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        let Some(event_id) = inserted_event_id else {
+            tx.commit().await?;
+            return Ok(WebhookProcessOutcome::Duplicate {
+                event_key: req.event_key.clone(),
+            });
+        };
+
+        // 2. Locate and lock target `payments` row with `SELECT ... FOR UPDATE`.
+        let payment = match &req.match_key {
+            WebhookMatchKey::GatewayRef(gateway_ref) => {
+                let sql = format!(
+                    "SELECT {PAYMENT_SELECT_COLUMNS} FROM payments WHERE gateway_ref = $1 FOR UPDATE"
+                );
+                sqlx::query_as::<_, PaymentRecord>(&sql)
+                    .bind(gateway_ref)
+                    .fetch_optional(&mut *tx)
+                    .await?
+            }
+            WebhookMatchKey::ExactAmount(amount) => {
+                let pending_sql = format!(
+                    "SELECT {PAYMENT_SELECT_COLUMNS} \
+                     FROM payments \
+                     WHERE amount = $1 AND status = 'PENDING' \
+                     ORDER BY created_at DESC \
+                     LIMIT 1 \
+                     FOR UPDATE"
+                );
+                let pending = sqlx::query_as::<_, PaymentRecord>(&pending_sql)
+                    .bind(*amount)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+                if pending.is_some() {
+                    pending
+                } else {
+                    let expired_sql = format!(
+                        "SELECT {PAYMENT_SELECT_COLUMNS} \
+                         FROM payments \
+                         WHERE amount = $1 AND status = 'EXPIRED' \
+                         ORDER BY expired_at DESC \
+                         LIMIT 1 \
+                         FOR UPDATE"
+                    );
+                    sqlx::query_as::<_, PaymentRecord>(&expired_sql)
+                        .bind(*amount)
+                        .fetch_optional(&mut *tx)
+                        .await?
+                }
+            }
+        };
+
+        let Some(payment) = payment else {
+            sqlx::query("UPDATE payment_events SET processing_status = 'UNMATCHED' WHERE id = $1")
+                .bind(event_id)
+                .execute(&mut *tx)
+                .await?;
+
+            AuditLogRepo::record(
+                &mut tx,
+                None,
+                "PAYMENT_WEBHOOK_UNMATCHED",
+                "payment_events",
+                event_id,
+                None,
+                Some(json!({
+                    "event_key": req.event_key,
+                    "event_type": req.event_type,
+                    "paid_amount": req.paid_amount,
+                    "confirmation_source": req.confirmation_source,
+                    "rrn": req.rrn,
+                })),
+            )
+            .await?;
+
+            tx.commit().await?;
+            return Ok(WebhookProcessOutcome::Unmatched {
+                event_id,
+                paid_amount: req.paid_amount,
+            });
+        };
+
+        // 3. Lock parent `orders` row with `SELECT ... FOR UPDATE`.
+        let order_sql =
+            format!("SELECT {ORDER_SELECT_COLUMNS} FROM orders WHERE id = $1 FOR UPDATE");
+        let order = sqlx::query_as::<_, OrderRecord>(&order_sql)
+            .bind(payment.order_id)
+            .fetch_one(&mut *tx)
+            .await?;
+
+        // 4. Strict server-side nominal validation: `paid_amount == payment.amount`.
+        if req.paid_amount != payment.amount {
+            sqlx::query(
+                "UPDATE payment_events \
+                 SET payment_id = $1, processing_status = 'AMOUNT_MISMATCH' \
+                 WHERE id = $2",
+            )
+            .bind(payment.id)
+            .bind(event_id)
+            .execute(&mut *tx)
+            .await?;
+
+            AuditLogRepo::record(
+                &mut tx,
+                None,
+                "PAYMENT_AMOUNT_MISMATCH",
+                "payments",
+                payment.id,
+                Some(json!({
+                    "status": payment.status,
+                    "order_status": order.status,
+                    "expected_amount": payment.amount,
+                })),
+                Some(json!({
+                    "paid_amount": req.paid_amount,
+                    "event_id": event_id,
+                    "event_key": req.event_key,
+                    "confirmation_source": req.confirmation_source,
+                    "rrn": req.rrn,
+                })),
+            )
+            .await?;
+
+            tx.commit().await?;
+            return Ok(WebhookProcessOutcome::AmountMismatch {
+                event_id,
+                payment_id: payment.id,
+                order_id: order.id,
+                expected_amount: payment.amount,
+                paid_amount: req.paid_amount,
+            });
+        }
+
+        let payment_status = payment.parsed_status();
+        let order_status = order.parsed_status();
+
+        // 5a. Normal settlement: `PENDING -> PAID`.
+        if payment_status == PaymentStatus::Pending && order_status == OrderStatus::Pending {
+            sqlx::query(
+                r#"
+                UPDATE payments
+                SET status = 'PAID',
+                    confirmation_source = $2,
+                    rrn = COALESCE($3, rrn),
+                    paid_at = $4,
+                    updated_at = NOW()
+                WHERE id = $1
+                "#,
+            )
+            .bind(payment.id)
+            .bind(&req.confirmation_source)
+            .bind(&req.rrn)
+            .bind(req.paid_at)
+            .execute(&mut *tx)
+            .await?;
+
+            sqlx::query(
+                r#"
+                UPDATE orders
+                SET status = 'PAID',
+                    paid_at = $2,
+                    updated_at = NOW()
+                WHERE id = $1
+                "#,
+            )
+            .bind(order.id)
+            .bind(req.paid_at)
+            .execute(&mut *tx)
+            .await?;
+
+            sqlx::query(
+                "UPDATE payment_events \
+                 SET payment_id = $1, processing_status = 'PROCESSED' \
+                 WHERE id = $2",
+            )
+            .bind(payment.id)
+            .bind(event_id)
+            .execute(&mut *tx)
+            .await?;
+
+            AuditLogRepo::record(
+                &mut tx,
+                None,
+                "PAYMENT_PAID",
+                "payments",
+                payment.id,
+                Some(json!({
+                    "status": payment.status,
+                    "order_status": order.status,
+                })),
+                Some(json!({
+                    "status": "PAID",
+                    "order_status": "PAID",
+                    "order_id": order.id,
+                    "order_code": order.code,
+                    "amount": payment.amount,
+                    "confirmation_source": req.confirmation_source,
+                    "paid_at": req.paid_at,
+                    "rrn": req.rrn,
+                    "event_id": event_id,
+                    "event_key": req.event_key,
+                })),
+            )
+            .await?;
+
+            tx.commit().await?;
+            return Ok(WebhookProcessOutcome::Paid {
+                event_id,
+                payment_id: payment.id,
+                order_id: order.id,
+                order_code: order.code,
+                amount: payment.amount,
+                paid_at: req.paid_at,
+            });
+        }
+
+        // 5b. Late payment after expiry: `EXPIRED -> LATE_REVIEW` (never drop funds or auto-allocate).
+        if payment_status == PaymentStatus::Expired || order_status == OrderStatus::Expired {
+            sqlx::query(
+                r#"
+                UPDATE payments
+                SET status = 'LATE_REVIEW',
+                    confirmation_source = $2,
+                    rrn = COALESCE($3, rrn),
+                    paid_at = COALESCE(paid_at, $4),
+                    updated_at = NOW()
+                WHERE id = $1
+                "#,
+            )
+            .bind(payment.id)
+            .bind(&req.confirmation_source)
+            .bind(&req.rrn)
+            .bind(req.paid_at)
+            .execute(&mut *tx)
+            .await?;
+
+            sqlx::query(
+                "UPDATE payment_events \
+                 SET payment_id = $1, processing_status = 'LATE_REVIEW' \
+                 WHERE id = $2",
+            )
+            .bind(payment.id)
+            .bind(event_id)
+            .execute(&mut *tx)
+            .await?;
+
+            AuditLogRepo::record(
+                &mut tx,
+                None,
+                "PAYMENT_LATE_REVIEW",
+                "payments",
+                payment.id,
+                Some(json!({
+                    "status": payment.status,
+                    "order_status": order.status,
+                })),
+                Some(json!({
+                    "status": "LATE_REVIEW",
+                    "order_status": order.status,
+                    "order_id": order.id,
+                    "order_code": order.code,
+                    "amount": payment.amount,
+                    "confirmation_source": req.confirmation_source,
+                    "paid_at": req.paid_at,
+                    "rrn": req.rrn,
+                    "event_id": event_id,
+                    "event_key": req.event_key,
+                })),
+            )
+            .await?;
+
+            tx.commit().await?;
+            return Ok(WebhookProcessOutcome::LateReview {
+                event_id,
+                payment_id: payment.id,
+                order_id: order.id,
+                order_code: order.code,
+                amount: payment.amount,
+            });
+        }
+
+        // 5c. Already settled (`PAID`, `LATE_REVIEW`, or `FAILED`): record event without mutating state.
+        sqlx::query(
+            "UPDATE payment_events \
+             SET payment_id = $1, processing_status = 'DUPLICATE' \
+             WHERE id = $2",
+        )
+        .bind(payment.id)
+        .bind(event_id)
+        .execute(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+        Ok(WebhookProcessOutcome::Noop {
+            event_id,
+            payment_id: payment.id,
+            reason: format!(
+                "Pembayaran sudah berstatus {} (pesanan {})",
+                payment.status, order.status
+            ),
+        })
     }
 }
 
