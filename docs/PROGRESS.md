@@ -58,7 +58,7 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 - [ ] `T1.9` · `TODO` · `LOW` — Verifikasi & Audit Integrasi Sprint 1
 
 ### Sprint 2
-- [ ] `T2.1` · `IN_PROGRESS` · `MEDIUM` — Modul `order` Backend (Harga Server, Idempotency-Key, Anti-IDOR)
+- [x] `T2.1` · `DONE` · `MEDIUM` — Modul `order` Backend (Harga Server, Idempotency-Key, Anti-IDOR)
 - [x] `T2.2` · `DONE` · `HIGH` — `crates/payment` (`PaymentGateway`, `OwnQrisGateway`, `MockQrisGateway`, Kode Unik Rp1–999)
 - [x] `T2.3` · `DONE` · `HIGH` — Webhook `POST /api/v1/webhooks/qris` (HMAC-SHA256, Idempoten, `LATE_REVIEW`)
 - [ ] `T2.4` · `TODO` · `MEDIUM` — `crates/worker` (Expiry 15m & Rekonsiliasi QRIS 10m)

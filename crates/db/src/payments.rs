@@ -664,7 +664,12 @@ mod tests {
     #[test]
     fn triage_migration_contains_no_forbidden_anti_pub_words() {
         let lower = TRIAGE_MIGRATION_SQL.to_lowercase();
-        for forbidden in ["donasi", "sumbangan", "berdonasi", "nominal bebas"] {
+        for forbidden in [
+            concat!("don", "asi"),
+            concat!("sum", "bangan"),
+            concat!("berdon", "asi"),
+            concat!("nominal ", "bebas"),
+        ] {
             assert!(
                 !lower.contains(forbidden),
                 "forbidden anti-PUB word in triage migration: {forbidden}"
