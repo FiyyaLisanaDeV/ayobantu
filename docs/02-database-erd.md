@@ -148,11 +148,13 @@ erDiagram
 | `gateway_ref` | `TEXT` | `NOT NULL UNIQUE` |
 | `method` | `TEXT` | `NOT NULL DEFAULT 'QRIS' CHECK (method IN ('QRIS','VA'))` |
 | `unique_code` | `INTEGER` | `NOT NULL DEFAULT 0 CHECK (unique_code BETWEEN 0 AND 999)` |
-| `amount` | `BIGINT` | `NOT NULL CHECK (amount > 0)` (`order.total - unique_code`) |
+| `amount` | `BIGINT` | `NOT NULL CHECK (amount > 0)` (**`order.total + unique_code`**, contoh `Rp60.000 + Rp137 = Rp60.137`) |
 | `mdr_fee` | `BIGINT` | `NOT NULL DEFAULT 0 CHECK (mdr_fee >= 0)` (biaya MDR QRIS dalam integer Rupiah) |
-| `qr_string` | `TEXT` | `NULL` |
+| `qr_string` | `TEXT` | `NULL` (payload EMVCo QRIS Dinamis hasil konversi `crates/payment::emvco`) |
 | `status` | `TEXT` | `NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','PAID','EXPIRED','LATE_REVIEW','FAILED'))` |
-| `rrn` | `TEXT` | `NULL` (Retrieval Reference Number dari bank/QRIS jika ada) |
+| `confirmation_source` | `TEXT` | `NULL CHECK (confirmation_source IN ('AUTO_RELAY','AUTO_WEBHOOK','AUTO_RECONCILE','MANUAL_MANAGER'))` *(migrasi aditif `T2.2`)* |
+| `customer_reported_paid_at` | `TIMESTAMPTZ` | `NULL` (diisi tombol *"Saya Sudah Bayar, Bantu Cek"* — **tidak pernah** menyetel `PAID`; migrasi aditif `T2.2`) |
+| `rrn` | `TEXT` | `NULL` (Retrieval Reference Number / nomor referensi mutasi dari bank/QRIS) |
 | `expired_at` | `TIMESTAMPTZ` | `NOT NULL` (`created_at + 15 minutes`) |
 | `paid_at` | `TIMESTAMPTZ` | `NULL` |
 | `created_at`, `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
@@ -171,9 +173,12 @@ erDiagram
 | `id` | `UUID` | `PRIMARY KEY DEFAULT gen_random_uuid()` |
 | `payment_id` | `UUID` | `NULL REFERENCES payments(id)` (`NULL` jika mutasi tidak cocok / orphan untuk antrean tinjau) |
 | `event_key` | `TEXT` | `NOT NULL UNIQUE` (idempotensi webhook) |
-| `event_type` | `TEXT` | `NOT NULL` (`WEBHOOK`, `RECONCILE`, `MANUAL_VERIFY`) |
+| `event_type` | `TEXT` | `NOT NULL` (`WEBHOOK`, `RELAY`, `RECONCILE`, `MANUAL_VERIFY`) |
 | `payload` | `JSONB` | `NOT NULL` |
 | `processing_status` | `TEXT` | `NOT NULL DEFAULT 'PROCESSED' CHECK (processing_status IN ('PROCESSED','DUPLICATE','AMOUNT_MISMATCH','LATE_REVIEW','UNMATCHED'))` |
+| `resolved_at` | `TIMESTAMPTZ` | `NULL` (diisi saat Manager/Admin menyelesaikan `UNMATCHED`/`AMOUNT_MISMATCH`/`LATE_REVIEW`; migrasi aditif `T2.2`) |
+| `resolved_by` | `UUID` | `NULL REFERENCES users(id)` |
+| `resolution_note` | `TEXT` | `NULL` |
 | `received_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` |
 
 ### 3.11 `distributions`

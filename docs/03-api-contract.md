@@ -70,11 +70,15 @@
 | `GET` | `/orders/{code}` | Pemilik | Detail pesanan, nota, status pembayaran, linimasa distribusi, dan presigned URL bukti serah (hanya jika `VERIFIED`). |
 | `POST` | `/orders/{code}/payments` | Pemilik | Buat percobaan bayar QRIS (atau kembalikan payment `PENDING` yang belum kedaluwarsa). Return `{ payment_id, gateway_ref, amount, unique_code, qr_string, expired_at }`. |
 | `GET` | `/orders/{code}/payment-status` | Pemilik | Cek status pembayaran terbaru langsung dari server (dipakai tombol *"Cek status pembayaran"*). |
+| `GET` | `/orders/{code}/payments/qr.png` | Pemilik | Unduh gambar QRIS Dinamis PNG resolusi tinggi (untuk skenario bayar dari 1 HP via *Scan dari Galeri*). |
+| `POST` | `/orders/{code}/payments/report-paid` | Pemilik | Pasang flag `customer_reported_paid_at = NOW()` (*"Saya Sudah Bayar, Bantu Cek"*, rate-limited) — **TIDAK PERNAH** mengubah status menjadi `PAID`. |
+| `GET` | `/payments/{id}/events` | Pemilik | Stream **SSE (Server-Sent Events)** via Redis Pub/Sub untuk update instan layar bayar ke Nota Lunas (< 200 ms saat webhook diterima). |
 
-### 2.4 Webhook Sistem QRIS
+### 2.4 Webhook Sistem QRIS & Relay HP Merchant
 | Method | Endpoint | Peran | Keterangan |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/webhooks/qris` | Sistem QRIS | Header: `X-QRIS-Signature` (HMAC-SHA256 hex) & `X-QRIS-Timestamp` (epoch seconds). Body: `{ event_key, gateway_ref, status, paid_amount, paid_at, rrn }`. Idempoten, balas `200 OK`. |
+| `POST` | `/webhooks/qris` | Sistem QRIS / Relay | Header: `X-QRIS-Signature` (HMAC-SHA256 hex) & `X-QRIS-Timestamp` (epoch seconds, ±300 dtk). Mendukung **Dual-Format Payload**: (A) `merchant_relay` dari `ayobantu-relay` (diparsing `notification_matcher.rs`) & (B) `structured_acquirer` (SNAP BI/PJP). Idempoten, balas `200 OK`. |
+| `POST` | `/webhooks/qris/heartbeat` | Relay HP Merchant | Ping kesehatan setiap 2 menit (`{ device_id, listener_connected, battery_pct, app_version }`, bertanda tangan HMAC-SHA256) ke Redis `ayobantu:qris:relay:heartbeat` untuk watchdog 5 menit. |
 
 ### 2.5 Petugas Antar (`courier`)
 | Method | Endpoint | Peran | Keterangan |
@@ -87,7 +91,7 @@
 ### 2.6 Dashboard Manager (`manager` / `admin` + 2FA)
 | Method | Endpoint | Peran | Keterangan |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/manager/summary` | Manager+ | KPI Hari Ini: paket dibayar, belum dijadwalkan, dalam antar, menunggu verifikasi, mendekati/lewat SLA (>5d / >7d), bayar terlambat (`LATE_REVIEW`). Tersaring `user_hospitals`. |
+| `GET` | `/manager/summary` | Manager+ | KPI Hari Ini: paket dibayar, belum dijadwalkan, dalam antar, menunggu verifikasi, mendekati/lewat SLA (>5d / >7d), bayar terlambat (`LATE_REVIEW`), status Relay QRIS. Tersaring `user_hospitals`. |
 | `GET` | `/manager/queue` | Manager+ | Daftar pesanan `PAID` yang masih punya sisa qty belum dialokasikan, urut FIFO (`paid_at ASC`). Filter `?hospital_id=...&anywhere=true`. |
 | `GET` | `/manager/distributions` | Manager+ | Kalender & daftar jadwal per RS/bangsal + sisa kuota harian. |
 | `POST` | `/manager/distributions` | Manager+ | Buat jadwal & alokasi batch FIFO dalam 1 transaksi `SELECT ... FOR UPDATE`. Body: `{ ward_id, courier_id, scheduled_at, allocations: [{ order_id, qty }] }`. |
@@ -97,7 +101,10 @@
 | `POST` | `/manager/proofs/{id}/verify` | Manager+ | Setujui bukti (`verified_by != uploaded_by`), perbarui `allocations.delivered_qty`, transisi order → `DELIVERED` (atau kembali `PAID` jika serah kurang), trigger FCM push ke nasabah. |
 | `POST` | `/manager/proofs/{id}/reject` | Manager+ | Body: `{ reject_reason }`. Tolak bukti, ubah distribusi → `REJECTED`, kirim FCM push ke petugas untuk unggah ulang. |
 | `GET` | `/manager/issues` | Manager+ | Daftar kendala: serah kurang, lewat SLA (>5d/>7d), pembayaran terlambat (`LATE_REVIEW`), mutasi tak cocok (`UNMATCHED`). |
-| `POST` | `/manager/payments/{id}/manual-verify` | Manager+ | Cadangan verifikasi mutasi manual (wajib `mutation_ref` & `paid_amount`, dicatat di `audit_logs`). |
+| `GET` | `/manager/payments` | Manager+ | Console 5-tab pemilahan pembayaran (`?tab=action_needed\|pending\|paid\|expired`, `?source=...`, `?q=...`, cursor pagination) + status live Relay HP Merchant. |
+| `POST` | `/manager/payments/{id}/manual-verify` | Manager+ | Cadangan verifikasi mutasi manual (wajib `mutation_ref` & `paid_amount`, dicatat di `audit_logs` + `confirmation_source='MANUAL_MANAGER'`). |
+| `POST` | `/manager/payments/{id}/late-review` | Manager+ | Selesaikan `LATE_REVIEW`: `{ action: "ACCEPT_TO_QUEUE" \| "REJECT_TO_REFUND", reason }` (transaksional + `audit_logs`). |
+| `GET/POST` | `/manager/payment-events/unmatched`, `/manager/payment-events/{id}/resolve` | Manager+ | Daftar & penyelesaian mutasi `UNMATCHED`/`AMOUNT_MISMATCH`: `{ action: "PAIR_TO_ORDER" \| "IGNORE_NON_PLATFORM" \| "MARK_REFUND", order_id?, note }`. |
 | `POST` | `/manager/refunds` | Manager+ | Ajukan refund untuk qty belum diserahkan (`status = REQUESTED`). |
 
 ### 2.7 Dashboard Admin (`admin` + 2FA)
@@ -115,25 +122,26 @@
 | `POST/GET` | `/custom-requests`, `/custom-requests/{id}/approve` | Nasabah | Kirim permintaan khusus (`NEW`), lihat daftar penawaran, dan setujui penawaran (`APPROVED` → otomatis buat `orders` `PENDING`). |
 | `GET/POST` | `/admin/custom-requests`, `/admin/custom-requests/{id}/{quote,reject}` | Manager+ | Kelola permintaan khusus (split-view): kirim penawaran (`quoted_package_price`, `quoted_delivery_fee`, `quoted_cost_price`, `quote_expires_at`) atau tolak dengan alasan. |
 | `GET` | `/admin/finance/summary` | Admin | Query `?from=YYYY-MM-DD&to=YYYY-MM-DD&program_id=`. Laporan Laba Rugi (P&L), Gross/Net Margin, *Unit Economics* per paket, dan Saldo Kas / Modal Kerja (semua integer `Rupiah(i64)`). |
+| `GET` | `/admin/finance/reconciliation` | Admin | Query `?from=YYYY-MM-DD&to=YYYY-MM-DD`. Rekonsiliasi harian: `SUM(orders.total) + SUM(payments.unique_code) == SUM(payments.amount)` & net setelah MDR. |
 | `GET` | `/admin/finance/transactions` | Admin | History Transaksi *append-only* (`financial_transactions`) dengan filter `direction`, `tx_type`, tanggal WITA, pencarian `q`, dan cursor pagination. |
 | `POST` | `/admin/finance/capital` | Admin | Catat suntikan modal (`CAPITAL_IN`) atau penarikan modal (`CAPITAL_OUT`) + bukti transfer S3 privat + `audit_logs`. |
-| `GET` | `/admin/reports/{orders,distributions,finance,transactions,pnl}.csv` | Admin | Streaming ekspor CSV (tanggal ditampilkan dalam WITA, nominal integer Rupiah). |
+| `GET` | `/admin/reports/{orders,distributions,finance,transactions,pnl,reconciliation}.csv` | Admin | Streaming ekspor CSV (tanggal ditampilkan dalam WITA, nominal integer Rupiah). |
 
 ## 3. Rute Web SSR & HTMX Partials (`crates/web`)
 
 | Area | Rute SSR Utama | Partial HTMX Kunci |
 | :--- | :--- | :--- |
 | **Web Publik** | `/`, `/cerita`, `/program/{slug}`, `/privasi`, `/syarat`, `/hapus-akun` | `/partials/home-stats` |
-| **Web Nasabah** | `/login`, `/bayar/{code}`, `/pesanan`, `/pesanan/{code}`, `/permintaan-khusus` | `GET /bayar/{code}/status` (`every 5s`, stop dengan HTTP `286` saat final) |
-| **Dashboard Manager** | `/manager` (Ringkasan), `/manager/pengantaran` (Kanban 4 kolom), `/manager/antrean`, `/manager/jadwal`, `/manager/petugas`, `/manager/verifikasi`, `/manager/kendala`, `/manager/laporan` | `GET /manager/partials/live-status` (`every 30s`), `POST /manager/verifikasi/{id}/approve`, `POST /manager/verifikasi/{id}/reject` |
-| **Dashboard Admin** | `/admin/programs`, `/admin/packages`, `/admin/hospitals`, `/admin/wards`, `/admin/slides`, `/admin/users`, `/admin/custom-requests`, `/admin/refunds`, `/admin/expenses`, `/admin/finance`, `/admin/finance/transactions`, `/admin/audit-logs` | Form modal `<dialog>` CRUD, split-view penawaran, kalkulator margin, & filter tabel HTMX |
+| **Web Nasabah** | `/login`, `/bayar/{code}`, `/pesanan`, `/pesanan/{code}`, `/permintaan-khusus` | SSE `/api/v1/payments/{id}/events` + fallback `GET /bayar/{code}/status` (`every 5s`, stop dengan HTTP `286` saat final) |
+| **Dashboard Manager** | `/manager` (Ringkasan), `/manager/payments` (5-Tab Pembayaran & Rekonsiliasi), `/manager/pengantaran` (Kanban 4 kolom), `/manager/antrean`, `/manager/jadwal`, `/manager/petugas`, `/manager/verifikasi`, `/manager/kendala`, `/manager/laporan` | `GET /manager/partials/live-status` (`every 30s`), `POST /manager/verifikasi/{id}/approve`, `POST /manager/verifikasi/{id}/reject` |
+| **Dashboard Admin** | `/admin/programs`, `/admin/packages`, `/admin/hospitals`, `/admin/wards`, `/admin/slides`, `/admin/users`, `/admin/payments`, `/admin/custom-requests`, `/admin/refunds`, `/admin/expenses`, `/admin/finance`, `/admin/finance/transactions`, `/admin/audit-logs` | Form modal `<dialog>` CRUD, split-view penawaran, kalkulator margin, & filter tabel HTMX |
 
 ## 4. Kontrak Integrasi Sistem QRIS Sendiri (`crates/payment`)
 
 ```rust
 pub struct CreateChargeRequest {
     pub order_code: String,
-    pub amount: Rupiah,          // sudah dikurangi unique_code Rp1-999
+    pub amount: Rupiah,          // sudah ditambah unique_code Rp1-999 (order.total + unique_code)
     pub expired_at: DateTime<Utc>,
 }
 

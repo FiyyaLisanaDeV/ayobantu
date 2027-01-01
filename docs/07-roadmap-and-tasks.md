@@ -170,39 +170,41 @@ flowchart LR
   - `GET /api/v1/orders` (cursor pagination, hanya milik user) & `GET /api/v1/orders/{code}` (balas `404` bila milik user lain).
 - **Verifikasi**: `cargo test -p ayobantu-api orders`
 
-### `T2.2` · `crates/payment` — Trait `PaymentGateway`, `OwnQrisGateway`, `MockQrisGateway` & Kode Unik Rp1–999
+### `T2.2` · `crates/payment` — Port Modul QRIS `GO-PoS` (EMVCo + Matcher), `PaymentGateway` & Penambahan Kode Unik `+Rp1–999`
 - **Effort**: `HIGH` (Neon `Medium`/`High`) · **Target**: `crates/payment`, `crates/db` · **Dep**: `T2.1`
-- **Konteks Wajib**: `docs/02-database-erd.md` §3.9, `docs/03-api-contract.md` §4, `.agents/skills/qris-payment-integrity/SKILL.md`
+- **Konteks Wajib**: `docs/02-database-erd.md` §3.9–3.10, `docs/03-api-contract.md` §4, `docs/adr/ADR-002-qris-own-gateway-unique-code.md`, `.agents/skills/qris-payment-integrity/SKILL.md`
 - **Deliverables**:
-  - Trait `PaymentGateway` (`create_charge`, `get_status`, `verify_webhook`).
-  - `OwnQrisGateway` (HTTP client `reqwest` ke sistem QRIS sendiri) & `MockQrisGateway` (deterministik untuk lokal/CI).
-  - Alokator `unique_code` Rp1–999: pilih kandidat yang tidak dipakai dalam 24 jam terakhir, simpan dengan partial unique index `uq_payments_pending_amount`, tangani collision `23505` (maks 10 retry) → `PAYMENT_UNIQUE_CODE_EXHAUSTED`.
+  - Migrasi SQL aditif `payment_triage_fields` (`payments.{confirmation_source, customer_reported_paid_at}` + `payment_events.{resolved_at, resolved_by, resolution_note}`).
+  - Port `emvco.rs` dari `GO-PoS/crates/pos-core/src/qris.rs` (`crc16_ccitt_false`, `parse_tlv`, `convert_static_to_dynamic`, `UniqueCodeStrategy::Add { min, max }`, batas BI `<= Rp10.000.000` pada `payable_amount`) & port `notification_matcher.rs` (7 app merchant resmi Indonesia) ke Rust murni.
+  - Trait `PaymentGateway` + `OwnQrisGateway` + `MockQrisGateway`.
+  - Alokator penambahan `unique_code` (`amount = order.total + unique_code`, rentang `QRIS_UNIQUE_CODE_MIN..=MAX` default `1..=999`): cooldown 24 jam, partial unique index `uq_payments_pending_amount`, retry collision `23505` (maks 10×) → `PAYMENT_UNIQUE_CODE_EXHAUSTED`.
 - **Verifikasi**: `cargo test -p ayobantu-payment`
 
-### `T2.3` · Webhook `POST /api/v1/webhooks/qris` (HMAC-SHA256, Idempoten & Late-Payment Review)
+### `T2.3` · Webhook Dual-Format `POST /api/v1/webhooks/qris` + Heartbeat Relay (HMAC-SHA256, Idempoten & `LATE_REVIEW`)
 - **Effort**: `HIGH` (Neon `Medium`/`High`) · **Target**: `crates/payment`, `crates/api`, `crates/services` · **Dep**: `T2.2`
 - **Konteks Wajib**: `.agents/skills/qris-payment-integrity/SKILL.md`, `docs/03-api-contract.md` §2.4
 - **Deliverables**:
   - Ekstraksi raw bytes body + verifikasi HMAC-SHA256 *constant-time* (`subtle`) + replay window ±300 dtk + rate limit.
-  - Pipeline transaksi tunggal: `INSERT INTO payment_events ... ON CONFLICT (event_key) DO NOTHING`, `SELECT ... FOR UPDATE`, validasi `paid_amount == payment.amount` (tolak `AMOUNT_MISMATCH`), transisi `PENDING → PAID` atau `EXPIRED → LATE_REVIEW`, tulis `audit_logs`, selalu balas `200 OK` pada duplikat.
+  - Mendukung dual-format (`merchant_relay` lewat `notification_matcher.rs` & `structured_acquirer` siap SNAP BI) + endpoint `POST /api/v1/webhooks/qris/heartbeat` (tulis Redis `ayobantu:qris:relay:heartbeat`).
+  - Pipeline transaksi tunggal: `INSERT INTO payment_events ... ON CONFLICT (event_key) DO NOTHING`, `SELECT ... FOR UPDATE`, validasi `paid_amount == payment.amount` (`AMOUNT_MISMATCH` / `UNMATCHED`), transisi `PENDING → PAID` (+ publish Redis Pub/Sub `ayobantu:payment:paid:{id}`) atau `EXPIRED → LATE_REVIEW`, tulis `audit_logs`, selalu balas `200 OK` pada duplikat.
 - **Verifikasi**: `cargo test -p ayobantu-api webhook`
 
-### `T2.4` · `crates/worker` — Job Kedaluwarsa 15 Menit & Job Rekonsiliasi QRIS 10 Menit
+### `T2.4` · `crates/worker` — Job Kedaluwarsa 15 Menit, Rekonsiliasi 10 Menit & Relay Heartbeat Watchdog 5 Menit
 - **Effort**: `MEDIUM` (Helium `Medium`) · **Target**: `crates/worker`, `crates/payment` · **Dep**: `T2.3`
 - **Konteks Wajib**: `docs/02-database-erd.md` §5, `.agents/skills/qris-payment-integrity/SKILL.md` §4
 - **Deliverables**:
   - Loop scheduler Tokio dengan advisory lock PostgreSQL (aman bila restart/multi-instance).
   - Expiry job (tiap 1 menit): ubah `payments` & `orders` `PENDING` lewat `expired_at` menjadi `EXPIRED`.
-  - Reconciliation job (tiap 10 menit): cek `PaymentGateway::get_status()` untuk payment `PENDING` / baru `EXPIRED`, proses lewat pipeline idempoten yang sama dengan webhook, dan emit log/alert bila gagal.
+  - Reconciliation job (tiap 10 menit): cek `PaymentGateway::get_status()` untuk payment `PENDING` / baru `EXPIRED`, proses lewat pipeline idempoten yang sama dengan webhook.
+  - Relay Heartbeat Watchdog: cek `ayobantu:qris:relay:heartbeat`; bila `listener_connected == false` atau ping > 5 menit, kirim alert operasional.
 - **Verifikasi**: `cargo test -p ayobantu-worker payment`
 
-### `T2.5` · Endpoint Pembayaran Nasabah (`/orders/{code}/payments`, `/payment-status`) & QR Generator
+### `T2.5` · Endpoint Pembayaran Nasabah (`/payments`, `/qr.png`, `/report-paid`, SSE `/events`) & QR Generator
 - **Effort**: `MEDIUM` (Helium `Medium`) · **Target**: `crates/api`, `crates/services` · **Dep**: `T2.2`
 - **Konteks Wajib**: `docs/03-api-contract.md` §2.3
 - **Deliverables**:
-  - `POST /api/v1/orders/{code}/payments` (reuse payment `PENDING` yang belum kedaluwarsa, atau buat baru via `PaymentGateway`).
-  - `GET /api/v1/orders/{code}/payment-status` (sumber kebenaran tunggal dari server; tidak pernah percaya klaim klien).
-  - Helper render `qr_string` menjadi SVG tajam di server untuk Web SSR.
+  - `POST /api/v1/orders/{code}/payments` (reuse payment `PENDING` aktif atau buat baru dengan `+unique_code`), `GET /api/v1/orders/{code}/payment-status`, `GET /api/v1/orders/{code}/payments/qr.png` (unduh PNG untuk skenario 1 HP), `POST /api/v1/orders/{code}/payments/report-paid` (hanya set `customer_reported_paid_at`, rate-limited, **tidak pernah** set `PAID`), dan SSE `GET /api/v1/payments/{id}/events` (Redis Pub/Sub).
+  - Helper render `qr_string` menjadi SVG & PNG tajam di server untuk Web SSR & Android.
 - **Verifikasi**: `cargo test -p ayobantu-api payments`
 
 ### `T2.6` · Web SSR `/program/{slug}` (Form Pesan Sesuai Mockup A2)
@@ -213,13 +215,13 @@ flowchart LR
   - Guest-first: bila belum login saat submit, simpan draft di session & arahkan ke `/login?next=...` lalu lanjutkan otomatis.
 - **Verifikasi**: `cargo test -p ayobantu-web program_order`
 
-### `T2.7` · Web SSR `/bayar/{code}` (QRIS, Countdown 15 Menit & HTMX Polling)
+### `T2.7` · Web SSR `/bayar/{code}` (QRIS + Kode Unik, Unduh PNG, SSE Instan & HTMX Fallback)
 - **Effort**: `MEDIUM` (Helium `Medium`) · **Target**: `crates/web` · **Dep**: `T2.5`, `T2.6`
 - **Konteks Wajib**: `docs/04-ui-ux-design-system.md` §2 (Layar A3) & §4, `.agents/skills/rust-web-ssr/SKILL.md`
 - **Deliverables**:
-  - Header navy + nominal final (termasuk keterangan kode unik) + countdown `Selesaikan dalam 14:59` (`tabular-nums`).
-  - Kartu QR SVG + tombol unduh QR + HTMX polling `GET /bayar/{code}/status` (`every 5s`, stop dengan HTTP `286` & redirect/swap otomatis ke `/pesanan/{code}` saat `PAID`).
-  - Tombol VA disembunyikan saat `PAYMENT_VA_ENABLED=false`.
+  - Header navy + rincian transparan (`Subtotal + Kode unik verifikasi = Total dibayar`, mis. `Rp60.137`) + tombol **Salin Nominal** + countdown `Selesaikan dalam 14:59` (`tabular-nums`).
+  - Kartu QR SVG + tombol **Simpan Gambar QRIS (PNG)** + SSE `/api/v1/payments/{id}/events` dengan fallback HTMX polling `GET /bayar/{code}/status` (`every 5s`, stop dengan HTTP `286` & redirect/swap otomatis ke `/pesanan/{code}` saat `PAID`).
+  - Tombol sekunder **"Saya Sudah Bayar, Bantu Cek"** (+ tautan WA CS dari `SUPPORT_WHATSAPP_NUMBER`); tombol VA disembunyikan saat `PAYMENT_VA_ENABLED=false`.
 - **Verifikasi**: `cargo test -p ayobantu-web pay`
 
 ### `T2.8` · Web SSR `/pesanan` & `/pesanan/{code}` (Riwayat, Nota & Linimasa Bukti)
@@ -308,11 +310,12 @@ flowchart LR
   - `/manager/pengantaran` (Board 8 Kanban 4 kolom: `Dibayar`, `Dijadwalkan`, `Diantar`, `Perlu verifikasi`) + `/manager/jadwal` (progress bar sisa `daily_quota`), `/manager/petugas`, dan `/manager/verifikasi` (presigned URL, tombol Setujui/Tolak HTMX).
 - **Verifikasi**: `cargo test -p ayobantu-web manager_ops`
 
-### `T3.8` · Dashboard Manager SSR: `/manager/kendala` & `/manager/laporan`
+### `T3.8` · Dashboard Manager SSR: `/manager/payments` (5-Tab Triage & Rekonsiliasi), `/kendala` & `/laporan`
 - **Effort**: `LOW` (Helium `Low`) · **Target**: `crates/web` · **Dep**: `T3.7`
 - **Konteks Wajib**: `docs/04-ui-ux-design-system.md` §5, file Golden Pattern `T3.6`
 - **Deliverables**:
-  - `/manager/kendala`: tab Serah Kurang, Lewat SLA (>5d/>7d), Bayar Terlambat (`LATE_REVIEW` & `UNMATCHED`), serta form verifikasi mutasi manual cadangan + tombol *Ajukan Refund*.
+  - `/manager/payments`: banner status live Relay QRIS (*Aktif* / *Offline > 5m*) + 5 tab pemilahan (*Perlu Tindakan*: `Dilaporkan Nasabah`, `LATE_REVIEW`, `UNMATCHED`, `AMOUNT_MISMATCH`; *Menunggu Bayar*; *Lunas* filter Otomatis vs Manual; *Kedaluwarsa*; *Rekonsiliasi Harian* `Subtotal + Kode Unik = Total Uang Masuk` + ekspor `reconciliation.csv`), semua aksi wajib 2FA + RRN + `audit_logs`.
+  - `/manager/kendala`: tab Serah Kurang, Lewat SLA (>5d/>7d), serta tombol *Ajukan Refund*.
   - `/manager/laporan`: metrik tersalurkan per RS/bangsal, ketepatan SLA ≤ 7 hari, tombol ekspor CSV.
 - **Verifikasi**: `cargo test -p ayobantu-web manager_issues`
 
