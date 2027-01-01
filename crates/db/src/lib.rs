@@ -2,6 +2,7 @@
 
 pub mod config;
 pub mod pool;
+pub mod seed;
 
 pub use config::{
     ConfigError, DEFAULT_DATABASE_MAX_CONNECTIONS, DEFAULT_REDIS_KEY_PREFIX, DbConfig, InfraConfig,
@@ -11,3 +12,4 @@ pub use pool::{
     DbError, DbPools, check_pg_health, check_redis_health, create_pg_pool_lazy, create_redis_pool,
     prefixed_key,
 };
+pub use seed::{DEV_SEED_SQL, run_migrations, seed_dev_data};

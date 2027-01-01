@@ -5,13 +5,13 @@
 
 ## Ringkasan Progres Keseluruhan
 
-- **Fase Saat Ini**: **Sprint 0 — Berjalan (`T0.1`–`T0.3` selesai + Sinkronisasi 11 Board & Modul Keuangan)**
-- **Progres Total**: `3 / 60` tiket selesai (**5,0%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T0.4`** (*Migrasi SQLx untuk Seluruh 20 Tabel PostgreSQL & Indeks* · Effort: **`LOW`**)
+- **Fase Saat Ini**: **Sprint 0 — Berjalan (`T0.1`–`T0.5` selesai + Sinkronisasi 11 Board & Modul Keuangan)**
+- **Progres Total**: `5 / 60` tiket selesai (**8,3%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T0.6`** (*GitHub Actions CI + Multi-Stage Dockerfile + Site-Only Nginx Vhost* · Effort: **`MEDIUM`**)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
-| **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 3 | 6 | 50% |
+| **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 5 | 6 | 83% |
 | **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 0 | 9 | 0% |
 | **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 0 | 10 | 0% |
 | **Sprint 3** | Distribusi FIFO, Kanban 4 Kolom, API Petugas & Dashboard Manager | 0 | 10 | 0% |
@@ -42,8 +42,8 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 - [x] `T0.1` · `DONE` · `MEDIUM` — Scaffold Cargo Workspace (8 Crates) + Scoped AGENTS.md + Tailwind/HTMX Base
 - [x] `T0.2` · `DONE` · `LOW` — Implementasi `crates/domain` (Rupiah, FSM Enums, Error Codes)
 - [x] `T0.3` · `DONE` · `MEDIUM` — Docker Compose Side-by-Side (Port Non-Bentrok) + Pool `crates/db` + Healthcheck `crates/server`
-- [ ] `T0.4` · `TODO` · `LOW` — Migrasi SQLx untuk Seluruh 20 Tabel PostgreSQL & Indeks
-- [ ] `T0.5` · `TODO` · `LOW` — Seeder Data Awal Pengembangan (RSUD Abunawas + BantuJaga)
+- [x] `T0.4` · `DONE` · `LOW` — Migrasi SQLx untuk Seluruh 20 Tabel PostgreSQL & Indeks
+- [x] `T0.5` · `DONE` · `LOW` — Seeder Data Awal Pengembangan (RSUD Abunawas + BantuJaga)
 - [ ] `T0.6` · `TODO` · `MEDIUM` — GitHub Actions CI + Multi-Stage Dockerfile + Site-Only Nginx Vhost
 
 ### Sprint 1
@@ -115,6 +115,12 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ---
 
 ## Handoff Log (Terbaru di Atas)
+
+- **[2027-01-01] T0.4 & T0.5 (DONE · Effort: LOW)**
+  - **Files**: `Cargo.toml`, `crates/db/migrations/20270101000001_initial_schema.sql`, `crates/db/src/{lib,seed}.rs`
+  - **Verified**: `cargo check -p ayobantu-db`, `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p ayobantu-db` (6/6 passed)
+  - **Notes/Gotchas**: Fitur `macros` ditambahkan ke `sqlx` di root `Cargo.toml` agar `sqlx::migrate!()` tersedia; migrasi memuat 20 tabel eksak + `uq_payments_pending_amount`, seeder idempoten `ON CONFLICT DO NOTHING` bebas kata terlarang anti-PUB.
+  - **Next Suggested**: `T0.6` (Effort: `MEDIUM` — Gemini Helium `Medium`)
 
 - **[2027-01-01] T0.3 (DONE · Effort: MEDIUM)**
   - **Files**: `infra/docker-compose.yml`, `infra/docker-compose.prod.yml`, `Cargo.toml`, `Cargo.lock`, `crates/db/{Cargo.toml,src/{lib,config,pool}.rs}`, `crates/server/{Cargo.toml,src/{main,config}.rs}`
