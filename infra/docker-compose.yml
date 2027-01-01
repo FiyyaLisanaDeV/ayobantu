@@ -1,0 +1,82 @@
+name: ayobantu
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ayobantu_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ayobantu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ayobantu}
+      POSTGRES_DB: ${POSTGRES_DB:-ayobantu}
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${AYOBANTU_PG_PORT:-15432}:5432"
+    volumes:
+      - ayobantu_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ayobantu} -d ${POSTGRES_DB:-ayobantu}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ayobantu_net
+    logging: *default-logging
+
+  redis:
+    image: redis:7-alpine
+    container_name: ayobantu_redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "192mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "127.0.0.1:${AYOBANTU_REDIS_PORT:-16379}:6379"
+    volumes:
+      - ayobantu_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ayobantu_net
+    logging: *default-logging
+
+  minio:
+    image: minio/minio:latest
+    container_name: ayobantu_minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+    ports:
+      - "127.0.0.1:${AYOBANTU_MINIO_PORT:-19000}:9000"
+      - "127.0.0.1:${AYOBANTU_MINIO_CONSOLE_PORT:-19001}:9001"
+    volumes:
+      - ayobantu_minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ayobantu_net
+    logging: *default-logging
+
+volumes:
+  ayobantu_pg_data:
+    name: ayobantu_pg_data
+  ayobantu_redis_data:
+    name: ayobantu_redis_data
+  ayobantu_minio_data:
+    name: ayobantu_minio_data
+
+networks:
+  ayobantu_net:
+    name: ayobantu_net

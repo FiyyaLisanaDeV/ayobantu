@@ -5,13 +5,13 @@
 
 ## Ringkasan Progres Keseluruhan
 
-- **Fase Saat Ini**: **Sprint 0 — Berjalan (`T0.1`–`T0.2` selesai + Sinkronisasi 11 Board & Modul Keuangan)**
-- **Progres Total**: `2 / 60` tiket selesai (**3,3%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T0.3`** (*Docker Compose Side-by-Side + Pool `crates/db` + Healthcheck `crates/server`* · Effort: **`MEDIUM`**)
+- **Fase Saat Ini**: **Sprint 0 — Berjalan (`T0.1`–`T0.3` selesai + Sinkronisasi 11 Board & Modul Keuangan)**
+- **Progres Total**: `3 / 60` tiket selesai (**5,0%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T0.4`** (*Migrasi SQLx untuk Seluruh 20 Tabel PostgreSQL & Indeks* · Effort: **`LOW`**)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
-| **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 2 | 6 | 33% |
+| **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 3 | 6 | 50% |
 | **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 0 | 9 | 0% |
 | **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 0 | 10 | 0% |
 | **Sprint 3** | Distribusi FIFO, Kanban 4 Kolom, API Petugas & Dashboard Manager | 0 | 10 | 0% |
@@ -41,7 +41,7 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ### Sprint 0
 - [x] `T0.1` · `DONE` · `MEDIUM` — Scaffold Cargo Workspace (8 Crates) + Scoped AGENTS.md + Tailwind/HTMX Base
 - [x] `T0.2` · `DONE` · `LOW` — Implementasi `crates/domain` (Rupiah, FSM Enums, Error Codes)
-- [ ] `T0.3` · `TODO` · `MEDIUM` — Docker Compose Side-by-Side (Port Non-Bentrok) + Pool `crates/db` + Healthcheck `crates/server`
+- [x] `T0.3` · `DONE` · `MEDIUM` — Docker Compose Side-by-Side (Port Non-Bentrok) + Pool `crates/db` + Healthcheck `crates/server`
 - [ ] `T0.4` · `TODO` · `LOW` — Migrasi SQLx untuk Seluruh 20 Tabel PostgreSQL & Indeks
 - [ ] `T0.5` · `TODO` · `LOW` — Seeder Data Awal Pengembangan (RSUD Abunawas + BantuJaga)
 - [ ] `T0.6` · `TODO` · `MEDIUM` — GitHub Actions CI + Multi-Stage Dockerfile + Site-Only Nginx Vhost
@@ -115,6 +115,12 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ---
 
 ## Handoff Log (Terbaru di Atas)
+
+- **[2027-01-01] T0.3 (DONE · Effort: MEDIUM)**
+  - **Files**: `infra/docker-compose.yml`, `infra/docker-compose.prod.yml`, `Cargo.toml`, `Cargo.lock`, `crates/db/{Cargo.toml,src/{lib,config,pool}.rs}`, `crates/server/{Cargo.toml,src/{main,config}.rs}`
+  - **Verified**: `docker compose -f infra/docker-compose.yml config -q`, `docker compose -f infra/docker-compose.prod.yml config -q`, `cargo check -p ayobantu-server`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (16/16 passed)
+  - **Notes/Gotchas**: Pool SQLx memakai `connect_lazy` (wajib Tokio context di unit test) agar `/healthz` tetap 200 & `/readyz` mengembalikan 503 bila PG/Redis belum siap; `docker-compose.prod.yml` memakai `env_file` `required: false` & internal `ayobantu_net` tanpa host port DB/Redis.
+  - **Next Suggested**: `T0.4` (Effort: `LOW` — Gemini Helium `Low`)
 
 - **[2027-01-01] SYNC · 11-Board Mockup HTML, Side-by-Side VPS & Finance/Margin Module (DONE)**
   - **Files**: `tailwind.config.js`, `crates/web/static/{input.css,icons/*.svg}`, `crates/domain/src/{enums,lib}.rs`, `.env.example`, `docs/{00,01,02,03,04,06,07,PROGRESS}.md`
