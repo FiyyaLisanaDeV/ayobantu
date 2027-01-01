@@ -3,6 +3,7 @@
 pub mod audit;
 pub mod config;
 pub mod hospitals;
+pub mod orders;
 pub mod pagination;
 pub mod pool;
 pub mod programs;
@@ -18,6 +19,10 @@ pub use config::{
 pub use hospitals::{
     CreateHospitalInput, CreateWardInput, HospitalRecord, HospitalRepo, UpdateHospitalInput,
     UpdateWardInput, WardRecord, WardRepo,
+};
+pub use orders::{
+    CreateOrderOutcome, CreateOrderParams, OrderItemRecord, OrderRecord, OrderRepo, OrderWithItems,
+    generate_order_code, order_matches_params,
 };
 pub use pagination::{Cursor, CursorPage, DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, clamp_limit};
 pub use pool::{

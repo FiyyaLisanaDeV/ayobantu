@@ -1052,6 +1052,7 @@ pub(crate) mod tests {
             hospitals: noop_hospital_service(),
             programs,
             home: noop_home_service(),
+            orders: crate::orders::tests::noop_order_service(),
         });
         (router, admin_token, customer_token)
     }

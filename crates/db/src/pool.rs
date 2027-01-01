@@ -33,6 +33,12 @@ pub enum DbError {
 
     #[error("invalid repository input: {0}")]
     InvalidInput(String),
+
+    #[error("resource not found: {0}")]
+    NotFound(String),
+
+    #[error("idempotency conflict: {0}")]
+    IdempotencyConflict(String),
 }
 
 /// Shared database and cache pools passed through application state.

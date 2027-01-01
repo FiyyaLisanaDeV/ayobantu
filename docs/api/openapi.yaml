@@ -1898,6 +1898,241 @@
         }
       }
     },
+    "/api/v1/orders": {
+      "get": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "`GET /api/v1/orders` — List the authenticated user's own orders using cursor pagination.",
+        "operationId": "list_orders",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "path",
+            "description": "Maximum items per page (1..=100, default 20).",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "path",
+            "description": "Opaque base64 cursor returned by the previous page.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar pesanan milik pengguna",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cursor tidak valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Belum login",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "`POST /api/v1/orders` — Create a new package order with server-side pricing & idempotency.",
+        "operationId": "create_order",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Kunci idempotensi unik per pengguna",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Respons idempoten untuk pesanan yang sudah dibuat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetailResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Pesanan baru dibuat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validasi gagal atau header Idempotency-Key kosong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Belum login",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Paket atau rumah sakit tidak ditemukan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Idempotency-Key dipakai ulang dengan data berbeda",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Melebihi batas pembuatan pesanan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/orders/{code}": {
+      "get": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "`GET /api/v1/orders/{code}` — Anti-IDOR order detail lookup for the authenticated owner.",
+        "operationId": "get_order",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "Kode pesanan (mis. AB-270102-XXXXXX)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detail pesanan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Belum login",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pesanan tidak ditemukan atau milik pengguna lain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/programs/{slug}": {
       "get": {
         "tags": [
@@ -2080,6 +2315,42 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "CreateOrderRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/v1/orders`.\n\nAny client-supplied price or total fields are ignored by design; prices are always\ncomputed server-side from `packages.price`.",
+        "required": [
+          "package_id",
+          "qty"
+        ],
+        "properties": {
+          "hospital_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Optional target hospital ID. `null` means *\"di mana saja dibutuhkan\"*."
+          },
+          "is_anonymous": {
+            "type": "boolean"
+          },
+          "package_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "qty": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "recipient_message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional note for recipients (max 280 chars; queued as `PENDING_MODERATION`)."
           }
         }
       },
@@ -2291,6 +2562,192 @@
             "format": "date-time"
           }
         }
+      },
+      "MessageModerationStatus": {
+        "type": "string",
+        "enum": [
+          "NONE",
+          "PENDING_MODERATION",
+          "APPROVED",
+          "REJECTED"
+        ]
+      },
+      "OrderDetailResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OrderResponse"
+          },
+          {
+            "type": "object",
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OrderItemResponse"
+                }
+              }
+            }
+          }
+        ],
+        "description": "Detailed order response including line items (`POST /api/v1/orders`, `GET /api/v1/orders/{code}`)."
+      },
+      "OrderItemResponse": {
+        "type": "object",
+        "description": "Line-item snapshot returned in order detail responses.",
+        "required": [
+          "id",
+          "item_name",
+          "qty",
+          "unit_price",
+          "subtotal",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "item_name": {
+            "type": "string"
+          },
+          "package_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "qty": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "subtotal": {
+            "$ref": "#/components/schemas/Rupiah"
+          },
+          "unit_price": {
+            "$ref": "#/components/schemas/Rupiah"
+          }
+        }
+      },
+      "OrderListResponse": {
+        "type": "object",
+        "description": "Cursor-paginated list of the caller's orders.",
+        "required": [
+          "items",
+          "has_more"
+        ],
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderResponse"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "OrderResponse": {
+        "type": "object",
+        "description": "Summary representation of an order.",
+        "required": [
+          "id",
+          "code",
+          "package_id",
+          "qty",
+          "unit_price",
+          "total",
+          "is_anonymous",
+          "recipient_message_status",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hospital_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_anonymous": {
+            "type": "boolean"
+          },
+          "package_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paid_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "qty": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "recipient_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recipient_message_status": {
+            "$ref": "#/components/schemas/MessageModerationStatus"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Rupiah"
+          },
+          "unit_price": {
+            "$ref": "#/components/schemas/Rupiah"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OrderStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "PAID",
+          "ALLOCATED",
+          "DELIVERED",
+          "EXPIRED",
+          "REFUNDED"
+        ]
       },
       "PackageListResponse": {
         "type": "object",

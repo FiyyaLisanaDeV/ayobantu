@@ -243,11 +243,23 @@ impl AuthService {
     /// Enforces per-client rate limiting on authentication endpoints.
     pub async fn check_auth_rate_limit(&self, client_key: &str) -> Result<(), AuthError> {
         let bucket = format!("auth_google:{client_key}");
-        let count = self
-            .store
-            .increment_rate_limit(&bucket, self.config.auth_rate_limit_window_secs)
-            .await?;
-        if count > self.config.auth_rate_limit_max {
+        self.check_rate_limit(
+            &bucket,
+            self.config.auth_rate_limit_max,
+            self.config.auth_rate_limit_window_secs,
+        )
+        .await
+    }
+
+    /// Enforces a generic sliding-window rate limit using the configured auth store (Redis or in-memory).
+    pub async fn check_rate_limit(
+        &self,
+        bucket: &str,
+        max: u64,
+        window_secs: u64,
+    ) -> Result<(), AuthError> {
+        let count = self.store.increment_rate_limit(bucket, window_secs).await?;
+        if count > max {
             return Err(AuthError::RateLimited);
         }
         Ok(())

@@ -991,6 +991,7 @@ pub(crate) mod tests {
             hospitals,
             programs: crate::programs::tests::noop_program_service(),
             home: crate::home::tests::noop_home_service(),
+            orders: crate::orders::tests::noop_order_service(),
         });
         (app, users, auth_store, master)
     }

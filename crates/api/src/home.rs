@@ -676,6 +676,7 @@ pub(crate) mod tests {
             hospitals: noop_hospital_service(),
             programs: noop_program_service(),
             home,
+            orders: crate::orders::tests::noop_order_service(),
         });
         (router, admin_token)
     }

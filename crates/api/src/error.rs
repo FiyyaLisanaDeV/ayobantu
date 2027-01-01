@@ -4,7 +4,9 @@ use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use ayobantu_domain::{ApiErrorCode, ApiErrorResponse};
-use ayobantu_services::{AuthError, HomeServiceError, HospitalServiceError, ProgramServiceError};
+use ayobantu_services::{
+    AuthError, HomeServiceError, HospitalServiceError, OrderServiceError, ProgramServiceError,
+};
 
 #[derive(Debug)]
 pub struct ApiError {
@@ -96,6 +98,22 @@ impl From<HomeServiceError> for ApiError {
             HomeServiceError::Database(_) => Self::new(
                 ApiErrorCode::InternalError,
                 "Terjadi kesalahan saat memproses data beranda atau slide.",
+            ),
+        }
+    }
+}
+
+impl From<OrderServiceError> for ApiError {
+    fn from(err: OrderServiceError) -> Self {
+        match err {
+            OrderServiceError::Validation(msg) => Self::new(ApiErrorCode::ValidationError, msg),
+            OrderServiceError::NotFound(msg) => Self::new(ApiErrorCode::NotFound, msg),
+            OrderServiceError::IdempotencyConflict(msg) => {
+                Self::new(ApiErrorCode::IdempotencyConflict, msg)
+            }
+            OrderServiceError::Database(_) => Self::new(
+                ApiErrorCode::InternalError,
+                "Terjadi kesalahan saat memproses pesanan.",
             ),
         }
     }

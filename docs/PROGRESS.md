@@ -6,14 +6,14 @@
 ## Ringkasan Progres Keseluruhan
 
 - **Fase Saat Ini**: **Sprint 1 — Berjalan (`T1.6` selesai)**
-- **Progres Total**: `12 / 60` tiket selesai (**20,0%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T1.7`** (*Golden Pattern Web SSR* — Layout + Beranda `/` · Effort: **`MEDIUM`** — Gemini Helium `Medium`)
+- **Progres Total**: `13 / 60` tiket selesai (**21,7%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T1.7`** (*Golden Pattern Web SSR* — Layout + Beranda `/` · Effort: **`MEDIUM`** — Gemini Helium `Medium`) atau **`T2.2`** (`crates/payment` · Effort: **`HIGH`**)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
 | **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 6 | 6 | 100% |
 | **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 6 | 9 | 67% |
-| **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 0 | 10 | 0% |
+| **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 1 | 10 | 10% |
 | **Sprint 3** | Distribusi FIFO, Kanban 4 Kolom, API Petugas & Dashboard Manager | 0 | 10 | 0% |
 | **Sprint 4** | Android Kotlin Compose (Nasabah + Petugas Offline + Permintaan Khusus) & FCM | 0 | 10 | 0% |
 | **Sprint 5** | Dashboard Admin, Keuangan/History/Modal/Margin, Refund & Hardening | 0 | 9 | 0% |
@@ -58,7 +58,7 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 - [ ] `T1.9` · `TODO` · `LOW` — Verifikasi & Audit Integrasi Sprint 1
 
 ### Sprint 2
-- [ ] `T2.1` · `TODO` · `MEDIUM` — Modul `order` Backend (Harga Server, Idempotency-Key, Anti-IDOR)
+- [ ] `T2.1` · `IN_PROGRESS` · `MEDIUM` — Modul `order` Backend (Harga Server, Idempotency-Key, Anti-IDOR)
 - [ ] `T2.2` · `TODO` · `HIGH` — `crates/payment` (`PaymentGateway`, `OwnQrisGateway`, `MockQrisGateway`, Kode Unik Rp1–999)
 - [ ] `T2.3` · `TODO` · `HIGH` — Webhook `POST /api/v1/webhooks/qris` (HMAC-SHA256, Idempoten, `LATE_REVIEW`)
 - [ ] `T2.4` · `TODO` · `MEDIUM` — `crates/worker` (Expiry 15m & Rekonsiliasi QRIS 10m)
@@ -115,6 +115,12 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ---
 
 ## Handoff Log (Terbaru di Atas)
+
+- **[2027-01-01] T2.1 (DONE · Effort: MEDIUM)**
+  - **Files**: `crates/db/src/{orders,pool,lib}.rs`, `crates/services/src/{orders,lib,auth/mod}.rs`, `crates/api/src/{orders,error,lib,openapi,auth,rbac,hospitals,programs,home}.rs`, `crates/server/src/main.rs`, `docs/api/openapi.yaml`, `docs/PROGRESS.md`
+  - **Verified**: `cargo test -p ayobantu-api orders` (4/4 passed); `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` (56/56 passed, exit 0)
+  - **Notes/Gotchas**: `OrderRepo::create` menghitung harga di server (`Rupiah(i64)`), snapshot `unit_cost_price` dari `packages.cost_price`, memakai `SAVEPOINT` untuk retry kode unik `AB-YYMMDD-XXXXXX`, idempotensi per `(user_id, idempotency_key)` (`200` replay / `409 IDEMPOTENCY_CONFLICT`), anti-IDOR `404`, & `AuditLogRepo::record` transaksional. `AuthService::check_rate_limit` ditambahkan untuk rate limit `POST /api/v1/orders`.
+  - **Next Suggested**: `T2.2` (Effort: `HIGH` — `crates/payment`) atau `T1.7` (Effort: `MEDIUM` — Web SSR)
 
 - **[2027-01-01] T1.5 & T1.6 (DONE · Effort: LOW)**
   - **Files**: `crates/db/src/{programs,slides,lib}.rs`, `crates/services/src/{programs,home,lib}.rs`, `crates/api/src/{programs,home,openapi,error,lib,auth,rbac,hospitals}.rs`, `crates/server/src/main.rs`, `docs/api/openapi.yaml`, `docs/PROGRESS.md`

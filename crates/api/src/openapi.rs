@@ -2,7 +2,9 @@
 
 use utoipa::OpenApi;
 
-use ayobantu_domain::{ApiErrorCode, ApiErrorResponse, Rupiah};
+use ayobantu_domain::{
+    ApiErrorCode, ApiErrorResponse, MessageModerationStatus, OrderStatus, Rupiah,
+};
 
 use crate::home::{
     CreateStorySlideRequest, HomeResponse, ProgramCard, PublicStatsResponse,
@@ -12,6 +14,9 @@ use crate::hospitals::{
     AdminHospitalListResponse, CreateHospitalRequest, CreateWardRequest, HospitalResponse,
     PublicHospitalItem, PublicHospitalListResponse, UpdateHospitalRequest, UpdateWardRequest,
     WardListResponse, WardResponse,
+};
+use crate::orders::{
+    CreateOrderRequest, OrderDetailResponse, OrderItemResponse, OrderListResponse, OrderResponse,
 };
 use crate::programs::{
     AdminProgramListResponse, CreatePackageRequest, CreateProgramRequest, PackageListResponse,
@@ -57,10 +62,15 @@ use crate::programs::{
         crate::home::admin_create_slide,
         crate::home::admin_update_slide,
         crate::home::admin_delete_slide,
+        crate::orders::create_order,
+        crate::orders::list_orders,
+        crate::orders::get_order,
     ),
     components(schemas(
         ApiErrorCode,
         ApiErrorResponse,
+        OrderStatus,
+        MessageModerationStatus,
         Rupiah,
         PublicHospitalItem,
         PublicHospitalListResponse,
@@ -90,6 +100,11 @@ use crate::programs::{
         StorySlideListResponse,
         CreateStorySlideRequest,
         UpdateStorySlideRequest,
+        CreateOrderRequest,
+        OrderItemResponse,
+        OrderResponse,
+        OrderDetailResponse,
+        OrderListResponse,
     ))
 )]
 pub struct ApiDoc;
