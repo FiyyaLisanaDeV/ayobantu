@@ -5,15 +5,15 @@
 
 ## Ringkasan Progres Keseluruhan
 
-- **Fase Saat Ini**: **Sprint 1 — Berjalan (`T1.6` selesai)**
-- **Progres Total**: `13 / 60` tiket selesai (**21,7%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T1.7`** (*Golden Pattern Web SSR* — Layout + Beranda `/` · Effort: **`MEDIUM`** — Gemini Helium `Medium`) atau **`T2.2`** (`crates/payment` · Effort: **`HIGH`**)
+- **Fase Saat Ini**: **Sprint 1 & Sprint 2 — Berjalan (`T2.2` selesai)**
+- **Progres Total**: `14 / 60` tiket selesai (**23,3%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T2.3`** (Webhook QRIS Dual-Format · Effort: **`HIGH`**), **`T2.5`** (Endpoint Pembayaran Nasabah · Effort: **`MEDIUM`**), atau **`T1.7`** (*Golden Pattern Web SSR* — Layout + Beranda `/` · Effort: **`MEDIUM`**)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
 | **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 6 | 6 | 100% |
 | **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 6 | 9 | 67% |
-| **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 1 | 10 | 10% |
+| **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 2 | 10 | 20% |
 | **Sprint 3** | Distribusi FIFO, Kanban 4 Kolom, API Petugas & Dashboard Manager | 0 | 10 | 0% |
 | **Sprint 4** | Android Kotlin Compose (Nasabah + Petugas Offline + Permintaan Khusus) & FCM | 0 | 10 | 0% |
 | **Sprint 5** | Dashboard Admin, Keuangan/History/Modal/Margin, Refund & Hardening | 0 | 9 | 0% |
@@ -59,7 +59,7 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 
 ### Sprint 2
 - [ ] `T2.1` · `IN_PROGRESS` · `MEDIUM` — Modul `order` Backend (Harga Server, Idempotency-Key, Anti-IDOR)
-- [ ] `T2.2` · `TODO` · `HIGH` — `crates/payment` (`PaymentGateway`, `OwnQrisGateway`, `MockQrisGateway`, Kode Unik Rp1–999)
+- [x] `T2.2` · `DONE` · `HIGH` — `crates/payment` (`PaymentGateway`, `OwnQrisGateway`, `MockQrisGateway`, Kode Unik Rp1–999)
 - [ ] `T2.3` · `TODO` · `HIGH` — Webhook `POST /api/v1/webhooks/qris` (HMAC-SHA256, Idempoten, `LATE_REVIEW`)
 - [ ] `T2.4` · `TODO` · `MEDIUM` — `crates/worker` (Expiry 15m & Rekonsiliasi QRIS 10m)
 - [ ] `T2.5` · `TODO` · `MEDIUM` — Endpoint Pembayaran Nasabah & QR SVG Generator
@@ -115,6 +115,12 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ---
 
 ## Handoff Log (Terbaru di Atas)
+
+- **[2027-01-01] T2.2 (DONE · Effort: HIGH)**
+  - **Files**: `Cargo.toml`, `crates/db/migrations/20270102000001_payment_triage_fields.sql`, `crates/db/src/{payments,lib}.rs`, `crates/payment/{Cargo.toml,src/{lib,error,emvco,notification_matcher,hmac,gateway,allocator}.rs}`, `docs/PROGRESS.md`
+  - **Verified**: `cargo test -p ayobantu-payment` (24/24 passed); `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` (83/83 passed, exit 0); anti-PUB & zero `unsafe`/`unwrap`/`expect` clean
+  - **Notes/Gotchas**: `UniqueCodeStrategy::Add { min: 1, max: 999 }` default AyoBantu (`payable_amount = base_amount + unique_code`) dengan batas BI `<= Rp10.000.000` pada `payable_amount`; `InsertPendingPaymentOutcome::Inserted(Box<PaymentRecord>)` di-box demi `clippy::large_enum_variant`; `PaymentAllocationStore` mempermudah uji retry collision `23505` (maks 10× -> `PAYMENT_UNIQUE_CODE_EXHAUSTED`) & cooldown 24 jam.
+  - **Next Suggested**: `T2.3` (Effort: `HIGH` — Webhook Dual-Format `POST /api/v1/webhooks/qris`) atau `T2.5` (Effort: `MEDIUM` — Endpoint Pembayaran Nasabah)
 
 - **[2027-01-01] T2.1 (DONE · Effort: MEDIUM)**
   - **Files**: `crates/db/src/{orders,pool,lib}.rs`, `crates/services/src/{orders,lib,auth/mod}.rs`, `crates/api/src/{orders,error,lib,openapi,auth,rbac,hospitals,programs,home}.rs`, `crates/server/src/main.rs`, `docs/api/openapi.yaml`, `docs/PROGRESS.md`

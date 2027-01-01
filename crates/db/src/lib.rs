@@ -5,6 +5,7 @@ pub mod config;
 pub mod hospitals;
 pub mod orders;
 pub mod pagination;
+pub mod payments;
 pub mod pool;
 pub mod programs;
 pub mod seed;
@@ -25,6 +26,10 @@ pub use orders::{
     generate_order_code, order_matches_params,
 };
 pub use pagination::{Cursor, CursorPage, DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, clamp_limit};
+pub use payments::{
+    CreatePaymentInput, InsertPendingPaymentOutcome, PaymentEventRecord, PaymentRecord,
+    PaymentRepo, UQ_PAYMENTS_PENDING_AMOUNT,
+};
 pub use pool::{
     DbError, DbPools, check_pg_health, check_redis_health, create_pg_pool_lazy, create_redis_pool,
     prefixed_key,

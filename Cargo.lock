@@ -201,8 +201,21 @@ dependencies = [
 name = "ayobantu-payment"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "ayobantu-db",
  "ayobantu-domain",
+ "chrono",
+ "hex",
+ "hmac",
+ "rand 0.8.8",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "thiserror",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
