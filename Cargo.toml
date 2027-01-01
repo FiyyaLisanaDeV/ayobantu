@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/domain",
+    "crates/db",
+    "crates/payment",
+    "crates/services",
+    "crates/api",
+    "crates/web",
+    "crates/worker",
+    "crates/server",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "Proprietary"
+publish = false
+
+[workspace.dependencies]
+# Internal workspace crates
+ayobantu-domain = { path = "crates/domain" }
+ayobantu-db = { path = "crates/db" }
+ayobantu-payment = { path = "crates/payment" }
+ayobantu-services = { path = "crates/services" }
+ayobantu-api = { path = "crates/api" }
+ayobantu-web = { path = "crates/web" }
+ayobantu-worker = { path = "crates/worker" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

@@ -5,13 +5,13 @@
 
 ## Ringkasan Progres Keseluruhan
 
-- **Fase Saat Ini**: **Sprint 0 — Siap Mulai (`T0.1`)**
-- **Progres Total**: `0 / 55` tiket selesai (**0%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T0.1`** (*Scaffold Cargo Workspace + Scoped AGENTS.md + Tailwind/HTMX Base* · Effort: **`MEDIUM`**)
+- **Fase Saat Ini**: **Sprint 0 — Berjalan (`T0.1` selesai)**
+- **Progres Total**: `1 / 55` tiket selesai (**1,8%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T0.2`** (*Implementasi `crates/domain` (Rupiah, FSM Enums, Error Codes)* · Effort: **`LOW`**)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
-| **Sprint 0** | Fondasi Cargo Workspace, 17 Tabel DB, Docker & CI | 0 | 6 | 0% |
+| **Sprint 0** | Fondasi Cargo Workspace, 17 Tabel DB, Docker & CI | 1 | 6 | 17% |
 | **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 0 | 9 | 0% |
 | **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook & Web Checkout | 0 | 9 | 0% |
 | **Sprint 3** | Distribusi FIFO, API Petugas & Dashboard Manager 7 Menu | 0 | 9 | 0% |
@@ -39,7 +39,7 @@ Diisi otomatis ketika tiket *Golden Pattern* selesai dikerjakan:
 Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 
 ### Sprint 0
-- [ ] `T0.1` · `TODO` · `MEDIUM` — Scaffold Cargo Workspace (8 Crates) + Scoped AGENTS.md + Tailwind/HTMX Base
+- [x] `T0.1` · `DONE` · `MEDIUM` — Scaffold Cargo Workspace (8 Crates) + Scoped AGENTS.md + Tailwind/HTMX Base
 - [ ] `T0.2` · `TODO` · `LOW` — Implementasi `crates/domain` (Rupiah, FSM Enums, Error Codes)
 - [ ] `T0.3` · `TODO` · `MEDIUM` — Docker Compose Lokal + Pool `crates/db` + Healthcheck `crates/server`
 - [ ] `T0.4` · `TODO` · `LOW` — Migrasi SQLx untuk Seluruh 17 Tabel PostgreSQL & Indeks
@@ -110,6 +110,12 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ---
 
 ## Handoff Log (Terbaru di Atas)
+
+- **[2027-01-01] T0.1 (DONE · Effort: MEDIUM)**
+  - **Files**: `Cargo.toml`, `Cargo.lock`, `.gitignore`, `.env.example`, `tailwind.config.js`, `crates/AGENTS.md`, `crates/{domain,db,payment,services,api,web,worker,server}/`, `crates/web/static/{input.css,htmx.min.js}`
+  - **Verified**: `cargo check --workspace && cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` (exit 0)
+  - **Notes/Gotchas**: Toolchain `rustc/cargo 1.100.0` (Edition 2024, resolver 3); workspace lints forbid `unsafe`, deny `unwrap_used`/`expect_used`. `cargo` prints `unused_dependencies` warnings until crates import each other in `T0.2+`.
+  - **Next Suggested**: `T0.2` (Effort: `LOW` — Gemini Helium `Low`)
 
 - **[2027-01-01] SETUP · Multi-Session Documentation & Agent OS (DONE)**
   - **Files**: `AGENTS.md`, `README.md`, `.agents/skills/*/SKILL.md` (5 skills), `docs/00`–`07`, `docs/PROGRESS.md`, `docs/OPEN_DECISIONS.md`, `docs/adr/ADR-001..004`, `docs/templates/*-AGENTS.md`
