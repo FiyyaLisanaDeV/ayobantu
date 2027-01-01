@@ -113,6 +113,18 @@ mod tests {
         async fn soft_delete_and_anonymize(&self, _u: Uuid) -> Result<bool, AuthError> {
             Ok(false)
         }
+        async fn get_totp_secret(&self, _u: Uuid) -> Result<Option<String>, AuthError> {
+            Ok(None)
+        }
+        async fn save_totp_secret(&self, _u: Uuid, _s: &str) -> Result<(), AuthError> {
+            Ok(())
+        }
+        async fn enable_totp(&self, _u: Uuid) -> Result<chrono::DateTime<chrono::Utc>, AuthError> {
+            Ok(chrono::Utc::now())
+        }
+        async fn record_totp_verified(&self, _u: Uuid) -> Result<(), AuthError> {
+            Ok(())
+        }
     }
 
     fn build_web_app() -> (Router, AuthService) {
@@ -125,6 +137,7 @@ mod tests {
             web_session_ttl_secs: 3600,
             auth_rate_limit_max: 20,
             auth_rate_limit_window_secs: 60,
+            totp_encryption_key: None,
         };
         let auth = AuthService::new(
             cfg,

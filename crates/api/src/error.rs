@@ -33,19 +33,31 @@ impl From<AuthError> for ApiError {
             AuthError::AccountInactive => {
                 Self::new(ApiErrorCode::Forbidden, "Akun Anda sedang tidak aktif.")
             }
+            AuthError::Forbidden(msg) => Self::new(ApiErrorCode::Forbidden, msg),
             AuthError::InvalidCsrf => {
                 Self::new(ApiErrorCode::Forbidden, "Token keamanan CSRF tidak valid.")
             }
+            AuthError::TotpNotSetup => Self::new(
+                ApiErrorCode::ValidationError,
+                "Pengaturan 2FA TOTP belum dimulai. Silakan jalankan setup 2FA terlebih dahulu.",
+            ),
+            AuthError::InvalidTotpCode => Self::new(
+                ApiErrorCode::ValidationError,
+                "Kode 2FA TOTP 6 digit tidak valid atau sudah kedaluwarsa.",
+            ),
             AuthError::RateLimited => Self::new(
                 ApiErrorCode::RateLimited,
-                "Terlalu banyak percobaan masuk. Silakan coba lagi sebentar lagi.",
+                "Terlalu banyak percobaan. Silakan coba lagi sebentar lagi.",
             ),
-            AuthError::ProviderUnavailable(_) | AuthError::Database(_) | AuthError::Store(_) => {
-                Self::new(
-                    ApiErrorCode::InternalError,
-                    "Layanan autentikasi sedang sibuk. Silakan coba kembali.",
-                )
-            }
+            AuthError::TotpNotConfigured
+            | AuthError::InvalidTotpKey
+            | AuthError::TotpCryptoError
+            | AuthError::ProviderUnavailable(_)
+            | AuthError::Database(_)
+            | AuthError::Store(_) => Self::new(
+                ApiErrorCode::InternalError,
+                "Layanan autentikasi sedang sibuk. Silakan coba kembali.",
+            ),
         }
     }
 }

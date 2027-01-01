@@ -53,6 +53,16 @@ async fn main() -> Result<()> {
         .context("failed to initialize PostgreSQL/Redis pools")?;
 
     let auth_cfg = AuthConfig::from_env();
+    if cfg.is_production() && auth_cfg.totp_encryption_key.is_none() {
+        anyhow::bail!(
+            "TOTP_ENCRYPTION_KEY must be a valid 32-byte base64 or 64-char hex key in production"
+        );
+    }
+    if auth_cfg.totp_encryption_key.is_none() {
+        tracing::warn!(
+            "TOTP_ENCRYPTION_KEY is not set or invalid — 2FA TOTP setup/verify will fail until configured"
+        );
+    }
     let google_verifier: Arc<dyn GoogleTokenVerifier> = if auth_cfg.google_auth_mock_enabled {
         tracing::warn!("GOOGLE_AUTH_MOCK_ENABLED=true — using MockGoogleVerifier");
         Arc::new(MockGoogleVerifier)

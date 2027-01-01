@@ -5,14 +5,14 @@
 
 ## Ringkasan Progres Keseluruhan
 
-- **Fase Saat Ini**: **Sprint 1 — Berjalan (`T1.2` selesai)**
-- **Progres Total**: `8 / 60` tiket selesai (**13,3%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T1.3`** (*2FA TOTP Wajib untuk Manager/Admin & Append-Only `audit_logs` Writer* · Effort: **`HIGH`** — Gemini Neon `Medium`)
+- **Fase Saat Ini**: **Sprint 1 — Berjalan (`T1.3` selesai)**
+- **Progres Total**: `9 / 60` tiket selesai (**15,0%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T1.4`** (*Golden Pattern CRUD — `hospitals` & `wards`* · Effort: **`MEDIUM`** — Gemini Helium `Medium`)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
 | **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 6 | 6 | 100% |
-| **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 2 | 9 | 22% |
+| **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 3 | 9 | 33% |
 | **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 0 | 10 | 0% |
 | **Sprint 3** | Distribusi FIFO, Kanban 4 Kolom, API Petugas & Dashboard Manager | 0 | 10 | 0% |
 | **Sprint 4** | Android Kotlin Compose (Nasabah + Petugas Offline + Permintaan Khusus) & FCM | 0 | 10 | 0% |
@@ -49,7 +49,7 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ### Sprint 1
 - [x] `T1.1` · `DONE` · `MEDIUM` — Modul `auth` (Google JWKS, API Bearer Token, Web Session & CSRF)
 - [x] `T1.2` · `DONE` · `MEDIUM` — RBAC Axum Extractors, Scoping `user_hospitals`, Logout & `/me`
-- [ ] `T1.3` · `TODO` · `HIGH` — 2FA TOTP Wajib Manager/Admin & Append-Only `audit_logs` Writer
+- [x] `T1.3` · `DONE` · `HIGH` — 2FA TOTP Wajib Manager/Admin & Append-Only `audit_logs` Writer
 - [ ] `T1.4` · `TODO` · `MEDIUM` — *Golden Pattern CRUD* (`hospitals` & `wards`)
 - [ ] `T1.5` · `TODO` · `LOW` — CRUD `programs` & `packages`
 - [ ] `T1.6` · `TODO` · `LOW` — CRUD `story_slides` + Publik `/home` & `/stats` + Export `openapi.yaml`
@@ -115,6 +115,12 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ---
 
 ## Handoff Log (Terbaru di Atas)
+
+- **[2027-01-01] T1.3 (DONE · Effort: HIGH)**
+  - **Files**: `Cargo.toml`, `Cargo.lock`, `crates/db/src/{audit,users,pool,lib}.rs`, `crates/services/src/auth/{totp,config,mod}.rs`, `crates/api/src/{auth,rbac,error,lib}.rs`, `crates/web/src/{totp,csrf,lib}.rs`, `crates/server/src/main.rs`, `docs/PROGRESS.md`
+  - **Verified**: `cargo test -p ayobantu-api totp && cargo test -p ayobantu-db audit` (6/6 passed); `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` (36/36 passed, exit 0); anti-PUB audit clean
+  - **Notes/Gotchas**: Secret TOTP dienkripsi AES-256-GCM (`v1:<nonce>.<ct>`, AAD=`user_id`, key non-hardcoded dari `TOTP_ENCRYPTION_KEY`); `RequireManager`/`RequireAdmin` menolak `403 TOTP_REQUIRED` bila belum aktif/terverifikasi; `AuditLogRepo::record(tx, ...)` append-only mencatat `TOTP_SETUP_INITIATED`, `TOTP_ENABLED`, & `TOTP_VERIFIED` dalam transaksi; Web SSR `/auth/2fa{,/setup,/verify}` + helper `require_web_2fa_session` siap dipakai dashboard.
+  - **Next Suggested**: `T1.4` (Effort: `MEDIUM` — Gemini Helium `Medium`)
 
 - **[2027-01-01] T1.2 (DONE · Effort: MEDIUM)**
   - **Files**: `crates/db/src/users.rs`, `crates/services/src/{lib.rs,auth/mod.rs}`, `crates/api/src/{lib,rbac,auth}.rs`, `crates/web/src/csrf.rs`, `docs/PROGRESS.md`

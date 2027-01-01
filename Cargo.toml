@@ -37,6 +37,7 @@ thiserror = "2"
 utoipa = { version = "5", features = ["chrono", "uuid"] }
 
 # Runtime, HTTP, DB, Redis, crypto, and observability
+aes-gcm = "0.10"
 anyhow = "1"
 async-trait = "0.1"
 axum = "0.8"
@@ -51,6 +52,7 @@ sha2 = "0.10"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "migrate", "macros"] }
 subtle = "2"
 tokio = { version = "1", features = ["full"] }
+totp-rs = { version = "5", features = ["otpauth"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["trace"] }
 tracing = "0.1"

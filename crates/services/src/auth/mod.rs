@@ -4,6 +4,7 @@
 pub mod config;
 pub mod google;
 pub mod store;
+pub mod totp;
 
 use std::sync::Arc;
 
@@ -12,6 +13,7 @@ use ayobantu_db::{DbError, UserRecord, UserRepo};
 use ayobantu_domain::UserRole;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use chrono::{DateTime, Utc};
 use rand::RngCore;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
@@ -21,6 +23,10 @@ use uuid::Uuid;
 pub use config::AuthConfig;
 pub use google::{GoogleClaims, GoogleTokenVerifier, JwksGoogleVerifier, MockGoogleVerifier};
 pub use store::{ApiTokenSession, AuthStore, InMemoryAuthStore, RedisAuthStore, WebSession};
+pub use totp::{
+    TOTP_ISSUER, TOTP_KEY_LEN, TotpCipher, TotpSetupOutput, TotpVerifyOutput, build_totp,
+    generate_totp_secret, verify_totp_code,
+};
 
 /// Cookie name used for Web SSR authenticated sessions.
 pub const WEB_SESSION_COOKIE_NAME: &str = "ayobantu_session";
@@ -36,6 +42,9 @@ pub enum AuthError {
     #[error("account is inactive")]
     AccountInactive,
 
+    #[error("forbidden: {0}")]
+    Forbidden(String),
+
     #[error("too many authentication requests")]
     RateLimited,
 
@@ -44,6 +53,21 @@ pub enum AuthError {
 
     #[error("invalid csrf token")]
     InvalidCsrf,
+
+    #[error("totp encryption key is not configured")]
+    TotpNotConfigured,
+
+    #[error("totp encryption key is invalid (must be 32 bytes base64 or 64-char hex)")]
+    InvalidTotpKey,
+
+    #[error("totp cryptographic operation failed")]
+    TotpCryptoError,
+
+    #[error("totp setup has not been initiated for this account")]
+    TotpNotSetup,
+
+    #[error("invalid 6-digit totp verification code")]
+    InvalidTotpCode,
 
     #[error("database error: {0}")]
     Database(#[from] DbError),
@@ -118,6 +142,18 @@ pub trait UserStore: Send + Sync {
     async fn delete_device_tokens_for_user(&self, user_id: Uuid) -> Result<(), AuthError>;
 
     async fn soft_delete_and_anonymize(&self, user_id: Uuid) -> Result<bool, AuthError>;
+
+    async fn get_totp_secret(&self, user_id: Uuid) -> Result<Option<String>, AuthError>;
+
+    async fn save_totp_secret(
+        &self,
+        user_id: Uuid,
+        encrypted_secret: &str,
+    ) -> Result<(), AuthError>;
+
+    async fn enable_totp(&self, user_id: Uuid) -> Result<DateTime<Utc>, AuthError>;
+
+    async fn record_totp_verified(&self, user_id: Uuid) -> Result<(), AuthError>;
 }
 
 #[async_trait]
@@ -154,6 +190,26 @@ impl UserStore for UserRepo {
 
     async fn soft_delete_and_anonymize(&self, user_id: Uuid) -> Result<bool, AuthError> {
         Ok(self.soft_delete_and_anonymize(user_id).await?)
+    }
+
+    async fn get_totp_secret(&self, user_id: Uuid) -> Result<Option<String>, AuthError> {
+        Ok(self.get_totp_secret(user_id).await?)
+    }
+
+    async fn save_totp_secret(
+        &self,
+        user_id: Uuid,
+        encrypted_secret: &str,
+    ) -> Result<(), AuthError> {
+        Ok(self.save_totp_secret(user_id, encrypted_secret).await?)
+    }
+
+    async fn enable_totp(&self, user_id: Uuid) -> Result<DateTime<Utc>, AuthError> {
+        Ok(self.enable_totp(user_id).await?)
+    }
+
+    async fn record_totp_verified(&self, user_id: Uuid) -> Result<(), AuthError> {
+        Ok(self.record_totp_verified(user_id).await?)
     }
 }
 
@@ -366,6 +422,147 @@ impl AuthService {
             Err(AuthError::InvalidCsrf)
         }
     }
+
+    /// Returns the configured AES-256-GCM TOTP cipher or `AuthError::TotpNotConfigured`.
+    fn totp_cipher(&self) -> Result<TotpCipher, AuthError> {
+        self.config
+            .totp_encryption_key
+            .map(TotpCipher::from_key_bytes)
+            .ok_or(AuthError::TotpNotConfigured)
+    }
+
+    /// Rate limits 2FA TOTP verification attempts per user (max 10 per 60 seconds).
+    pub async fn check_totp_rate_limit(&self, user_id: Uuid) -> Result<(), AuthError> {
+        let bucket = format!("auth_totp:{user_id}");
+        let count = self.store.increment_rate_limit(&bucket, 60).await?;
+        if count > 10 {
+            return Err(AuthError::RateLimited);
+        }
+        Ok(())
+    }
+
+    /// Initiates 2FA TOTP setup for a `manager` or `admin`:
+    /// generates a 160-bit CSPRNG secret, encrypts it with AES-256-GCM (AAD = `user_id`),
+    /// persists it transactionally with an `audit_logs` entry, and returns the Base32 secret + `otpauth://` URI.
+    pub async fn setup_totp(&self, user_id: Uuid) -> Result<TotpSetupOutput, AuthError> {
+        let user = self.find_active_user(user_id).await?;
+        if !matches!(user.parsed_role(), UserRole::Manager | UserRole::Admin) {
+            return Err(AuthError::Forbidden(
+                "Pengaturan 2FA TOTP hanya berlaku untuk Manajer dan Admin.".to_string(),
+            ));
+        }
+
+        let cipher = self.totp_cipher()?;
+        let secret_bytes = generate_totp_secret();
+        let totp = build_totp(secret_bytes.to_vec(), &user.email)?;
+        let secret_base32 = totp.get_secret_base32();
+        let otpauth_uri = totp.get_url();
+
+        let encrypted = cipher.encrypt(user.id, &secret_bytes)?;
+        self.users.save_totp_secret(user.id, &encrypted).await?;
+
+        Ok(TotpSetupOutput {
+            secret_base32,
+            otpauth_uri,
+        })
+    }
+
+    /// Verifies a 6-digit TOTP code for a `manager` or `admin`, activates `totp_enabled_at`
+    /// on first verification (with transactional `audit_logs`), or records `TOTP_VERIFIED`.
+    async fn verify_totp_code_for_user(
+        &self,
+        user_id: Uuid,
+        code: &str,
+    ) -> Result<UserRecord, AuthError> {
+        self.check_totp_rate_limit(user_id).await?;
+
+        let user = self.find_active_user(user_id).await?;
+        if !matches!(user.parsed_role(), UserRole::Manager | UserRole::Admin) {
+            return Err(AuthError::Forbidden(
+                "Verifikasi 2FA TOTP hanya berlaku untuk Manajer dan Admin.".to_string(),
+            ));
+        }
+
+        let cipher = self.totp_cipher()?;
+        let encrypted = self
+            .users
+            .get_totp_secret(user.id)
+            .await?
+            .ok_or(AuthError::TotpNotSetup)?;
+        let secret_bytes = cipher.decrypt(user.id, &encrypted)?;
+
+        let valid = verify_totp_code(secret_bytes, &user.email, code)?;
+        if !valid {
+            return Err(AuthError::InvalidTotpCode);
+        }
+
+        if user.totp_enabled_at.is_none() {
+            self.users.enable_totp(user.id).await?;
+        } else {
+            self.users.record_totp_verified(user.id).await?;
+        }
+
+        Ok(user)
+    }
+
+    /// Verifies 6-digit TOTP and marks the active API Bearer token session as `totp_verified = true`.
+    pub async fn verify_totp_for_bearer(
+        &self,
+        raw_token: &str,
+        user_id: Uuid,
+        code: &str,
+    ) -> Result<TotpVerifyOutput, AuthError> {
+        let user = self.verify_totp_code_for_user(user_id, code).await?;
+
+        let trimmed = raw_token.trim();
+        if trimmed.is_empty() {
+            return Err(AuthError::Unauthenticated);
+        }
+        let token_hash = hash_token(trimmed);
+        let mut session = self
+            .store
+            .get_api_token(&token_hash)
+            .await?
+            .ok_or(AuthError::Unauthenticated)?;
+        session.role = user.parsed_role();
+        session.totp_verified = true;
+
+        self.store
+            .put_api_token(&token_hash, &session, self.config.api_token_ttl_secs)
+            .await?;
+
+        Ok(TotpVerifyOutput {
+            totp_enabled: true,
+            totp_verified: true,
+        })
+    }
+
+    /// Verifies 6-digit TOTP and marks the active Web SSR session as `totp_verified = true`.
+    pub async fn verify_totp_for_web_session(
+        &self,
+        session_id: &str,
+        user_id: Uuid,
+        code: &str,
+    ) -> Result<TotpVerifyOutput, AuthError> {
+        let user = self.verify_totp_code_for_user(user_id, code).await?;
+
+        let mut session = self
+            .store
+            .get_web_session(session_id)
+            .await?
+            .ok_or(AuthError::Unauthenticated)?;
+        session.role = user.parsed_role();
+        session.totp_verified = true;
+
+        self.store
+            .put_web_session(&session, self.config.web_session_ttl_secs)
+            .await?;
+
+        Ok(TotpVerifyOutput {
+            totp_enabled: true,
+            totp_verified: true,
+        })
+    }
 }
 
 /// Generates a 256-bit cryptographically random URL-safe opaque token.
@@ -394,6 +591,8 @@ mod tests {
         users: RwLock<HashMap<String, UserRecord>>,
         devices: RwLock<Vec<(Uuid, String, String)>>,
         hospitals: RwLock<HashMap<Uuid, Vec<Uuid>>>,
+        totp_secrets: RwLock<HashMap<Uuid, String>>,
+        audit_events: RwLock<Vec<(Uuid, String)>>,
     }
 
     #[async_trait]
@@ -491,8 +690,53 @@ mod tests {
                     .await
                     .retain(|(uid, _, _)| *uid != user_id);
                 self.hospitals.write().await.remove(&user_id);
+                self.totp_secrets.write().await.remove(&user_id);
             }
             Ok(found)
+        }
+
+        async fn get_totp_secret(&self, user_id: Uuid) -> Result<Option<String>, AuthError> {
+            Ok(self.totp_secrets.read().await.get(&user_id).cloned())
+        }
+
+        async fn save_totp_secret(
+            &self,
+            user_id: Uuid,
+            encrypted_secret: &str,
+        ) -> Result<(), AuthError> {
+            self.totp_secrets
+                .write()
+                .await
+                .insert(user_id, encrypted_secret.to_string());
+            self.audit_events
+                .write()
+                .await
+                .push((user_id, "TOTP_SETUP_INITIATED".to_string()));
+            Ok(())
+        }
+
+        async fn enable_totp(&self, user_id: Uuid) -> Result<DateTime<Utc>, AuthError> {
+            let now = Utc::now();
+            let mut map = self.users.write().await;
+            for u in map.values_mut() {
+                if u.id == user_id {
+                    u.totp_enabled_at = Some(now);
+                }
+            }
+            drop(map);
+            self.audit_events
+                .write()
+                .await
+                .push((user_id, "TOTP_ENABLED".to_string()));
+            Ok(now)
+        }
+
+        async fn record_totp_verified(&self, user_id: Uuid) -> Result<(), AuthError> {
+            self.audit_events
+                .write()
+                .await
+                .push((user_id, "TOTP_VERIFIED".to_string()));
+            Ok(())
         }
     }
 
@@ -510,6 +754,7 @@ mod tests {
             web_session_ttl_secs: 3600,
             auth_rate_limit_max: rate_limit_max,
             auth_rate_limit_window_secs: 60,
+            totp_encryption_key: Some([7u8; TOTP_KEY_LEN]),
         };
         let svc = AuthService::new(
             cfg,

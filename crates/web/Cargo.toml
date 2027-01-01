@@ -10,10 +10,12 @@ publish.workspace = true
 axum.workspace = true
 ayobantu-domain.workspace = true
 ayobantu-services.workspace = true
+serde.workspace = true
 
 [dev-dependencies]
 async-trait.workspace = true
 ayobantu-db.workspace = true
+chrono.workspace = true
 tokio.workspace = true
 tower.workspace = true
 uuid.workspace = true

@@ -22,6 +22,8 @@ pub struct AuthConfig {
     pub web_session_ttl_secs: u64,
     pub auth_rate_limit_max: u64,
     pub auth_rate_limit_window_secs: u64,
+    /// Optional 32-byte AES-256-GCM key decoded from `TOTP_ENCRYPTION_KEY` (never hardcoded).
+    pub totp_encryption_key: Option<[u8; 32]>,
 }
 
 impl AuthConfig {
@@ -48,6 +50,10 @@ impl AuthConfig {
             DEFAULT_AUTH_RATE_LIMIT_WINDOW_SECS,
         );
 
+        let totp_encryption_key = env::var("TOTP_ENCRYPTION_KEY")
+            .ok()
+            .and_then(|raw| crate::auth::totp::TotpCipher::parse_key_str(&raw).ok());
+
         Self {
             google_client_id,
             google_jwks_url,
@@ -57,6 +63,7 @@ impl AuthConfig {
             web_session_ttl_secs,
             auth_rate_limit_max,
             auth_rate_limit_window_secs,
+            totp_encryption_key,
         }
     }
 }

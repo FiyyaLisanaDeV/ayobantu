@@ -7,6 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+aes-gcm.workspace = true
 async-trait.workspace = true
 ayobantu-db.workspace = true
 ayobantu-domain.workspace = true
@@ -24,6 +25,7 @@ sha2.workspace = true
 subtle.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+totp-rs.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 

@@ -21,6 +21,8 @@ pub struct ApiState {
 pub fn api_router(state: ApiState) -> Router {
     Router::new()
         .route("/api/v1/auth/google", post(auth::google_login))
+        .route("/api/v1/auth/2fa/setup", post(auth::totp_setup))
+        .route("/api/v1/auth/2fa/verify", post(auth::totp_verify))
         .route("/api/v1/auth/logout", post(auth::logout))
         .route("/api/v1/me", get(auth::get_me).delete(auth::delete_me))
         .with_state(state)

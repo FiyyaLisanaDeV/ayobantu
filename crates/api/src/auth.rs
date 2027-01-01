@@ -180,6 +180,84 @@ pub async fn delete_me(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct TotpSetupResponse {
+    pub secret: String,
+    pub otpauth_uri: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TotpVerifyRequest {
+    pub code: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct TotpVerifyResponse {
+    pub totp_enabled: bool,
+    pub totp_verified: bool,
+}
+
+/// Menghasilkan secret TOTP terenkripsi AES-256-GCM dan URI `otpauth://` untuk Manajer atau Admin.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/2fa/setup",
+    tag = "Auth",
+    security(("bearer_auth" = [])),
+    responses(
+        (status = 200, description = "Secret TOTP dan URI otpauth berhasil dibuat", body = TotpSetupResponse),
+        (status = 401, description = "Belum terautentikasi", body = ApiErrorResponse),
+        (status = 403, description = "Hanya berlaku untuk Manajer atau Admin", body = ApiErrorResponse)
+    )
+)]
+pub async fn totp_setup(
+    State(state): State<ApiState>,
+    auth: AuthUser,
+) -> Result<Json<TotpSetupResponse>, ApiError> {
+    let output = state.auth.setup_totp(auth.user_id).await?;
+    Ok(Json(TotpSetupResponse {
+        secret: output.secret_base32,
+        otpauth_uri: output.otpauth_uri,
+    }))
+}
+
+/// Memverifikasi kode 6 digit TOTP, mengaktifkan 2FA akun, dan menandai sesi/token aktif lolos 2FA.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/2fa/verify",
+    tag = "Auth",
+    security(("bearer_auth" = [])),
+    request_body = TotpVerifyRequest,
+    responses(
+        (status = 200, description = "2FA TOTP berhasil diverifikasi untuk sesi aktif", body = TotpVerifyResponse),
+        (status = 400, description = "Kode TOTP tidak valid atau setup belum dimulai", body = ApiErrorResponse),
+        (status = 401, description = "Belum terautentikasi", body = ApiErrorResponse),
+        (status = 403, description = "Hanya berlaku untuk Manajer atau Admin", body = ApiErrorResponse),
+        (status = 429, description = "Terlalu banyak percobaan verifikasi 2FA", body = ApiErrorResponse)
+    )
+)]
+pub async fn totp_verify(
+    State(state): State<ApiState>,
+    auth: AuthUser,
+    Json(payload): Json<TotpVerifyRequest>,
+) -> Result<Json<TotpVerifyResponse>, ApiError> {
+    if payload.code.trim().is_empty() {
+        return Err(ApiError::new(
+            ApiErrorCode::ValidationError,
+            "Kode verifikasi 2FA TOTP 6 digit wajib diisi.",
+        ));
+    }
+
+    let output = state
+        .auth
+        .verify_totp_for_bearer(&auth.raw_token, auth.user_id, &payload.code)
+        .await?;
+
+    Ok(Json(TotpVerifyResponse {
+        totp_enabled: output.totp_enabled,
+        totp_verified: output.totp_verified,
+    }))
+}
+
 fn extract_client_key(headers: &HeaderMap) -> String {
     if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok())
         && let Some(first) = xff
@@ -289,6 +367,29 @@ mod tests {
             }
             Ok(found)
         }
+
+        async fn get_totp_secret(&self, _user_id: Uuid) -> Result<Option<String>, AuthError> {
+            Ok(None)
+        }
+
+        async fn save_totp_secret(
+            &self,
+            _user_id: Uuid,
+            _encrypted_secret: &str,
+        ) -> Result<(), AuthError> {
+            Ok(())
+        }
+
+        async fn enable_totp(
+            &self,
+            _user_id: Uuid,
+        ) -> Result<chrono::DateTime<chrono::Utc>, AuthError> {
+            Ok(Utc::now())
+        }
+
+        async fn record_totp_verified(&self, _user_id: Uuid) -> Result<(), AuthError> {
+            Ok(())
+        }
     }
 
     fn build_test_router(rate_limit_max: u64) -> axum::Router {
@@ -301,6 +402,7 @@ mod tests {
             web_session_ttl_secs: 3600,
             auth_rate_limit_max: rate_limit_max,
             auth_rate_limit_window_secs: 60,
+            totp_encryption_key: Some([11u8; ayobantu_services::TOTP_KEY_LEN]),
         };
         let auth = AuthService::new(
             cfg,

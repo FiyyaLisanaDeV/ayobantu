@@ -30,6 +30,9 @@ pub enum DbError {
 
     #[error("healthcheck timed out for {0}")]
     HealthcheckTimeout(&'static str),
+
+    #[error("invalid repository input: {0}")]
+    InvalidInput(String),
 }
 
 /// Shared database and cache pools passed through application state.

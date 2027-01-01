@@ -1,10 +1,12 @@
 //! PostgreSQL persistence, SQLx migrations, locking repositories, and audit logs.
 
+pub mod audit;
 pub mod config;
 pub mod pool;
 pub mod seed;
 pub mod users;
 
+pub use audit::{AuditLogRecord, AuditLogRepo, INSERT_AUDIT_LOG_SQL};
 pub use config::{
     ConfigError, DEFAULT_DATABASE_MAX_CONNECTIONS, DEFAULT_REDIS_KEY_PREFIX, DbConfig, InfraConfig,
     RedisConfig,
