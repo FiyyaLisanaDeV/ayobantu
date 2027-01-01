@@ -5,13 +5,13 @@
 
 ## Ringkasan Progres Keseluruhan
 
-- **Fase Saat Ini**: **Sprint 0 — Berjalan (`T0.1`–`T0.5` selesai + Sinkronisasi 11 Board & Modul Keuangan)**
-- **Progres Total**: `5 / 60` tiket selesai (**8,3%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T0.6`** (*GitHub Actions CI + Multi-Stage Dockerfile + Site-Only Nginx Vhost* · Effort: **`MEDIUM`**)
+- **Fase Saat Ini**: **Sprint 0 — Selesai (`T0.1`–`T0.6` · 100%) · Siap Masuk Sprint 1**
+- **Progres Total**: `6 / 60` tiket selesai (**10,0%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T1.1`** (*Modul `auth` — Google JWKS, API Bearer Token & Web Session + CSRF* · Effort: **`MEDIUM`**)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
-| **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 5 | 6 | 83% |
+| **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 6 | 6 | 100% |
 | **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 0 | 9 | 0% |
 | **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 0 | 10 | 0% |
 | **Sprint 3** | Distribusi FIFO, Kanban 4 Kolom, API Petugas & Dashboard Manager | 0 | 10 | 0% |
@@ -44,7 +44,7 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 - [x] `T0.3` · `DONE` · `MEDIUM` — Docker Compose Side-by-Side (Port Non-Bentrok) + Pool `crates/db` + Healthcheck `crates/server`
 - [x] `T0.4` · `DONE` · `LOW` — Migrasi SQLx untuk Seluruh 20 Tabel PostgreSQL & Indeks
 - [x] `T0.5` · `DONE` · `LOW` — Seeder Data Awal Pengembangan (RSUD Abunawas + BantuJaga)
-- [ ] `T0.6` · `TODO` · `MEDIUM` — GitHub Actions CI + Multi-Stage Dockerfile + Site-Only Nginx Vhost
+- [x] `T0.6` · `DONE` · `MEDIUM` — GitHub Actions CI + Multi-Stage Dockerfile + Site-Only Nginx Vhost
 
 ### Sprint 1
 - [ ] `T1.1` · `TODO` · `MEDIUM` — Modul `auth` (Google JWKS, API Bearer Token, Web Session & CSRF)
@@ -115,6 +115,12 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ---
 
 ## Handoff Log (Terbaru di Atas)
+
+- **[2027-01-01] T0.6 (DONE · Effort: MEDIUM)**
+  - **Files**: `.github/workflows/ci.yml`, `infra/Dockerfile`, `infra/nginx/ayobantu.conf`, `docs/PROGRESS.md`
+  - **Verified**: Ruby YAML parse OK, anti-PUB regex audit OK, `docker compose -f infra/docker-compose.prod.yml config -q` OK, `cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` (18/18 passed)
+  - **Notes/Gotchas**: `infra/Dockerfile` memasang `curl` + `ca-certificates` di `debian:bookworm-slim` (non-root UID 10001) agar healthcheck `docker-compose.prod.yml` berjalan; Nginx vhost site-only memakai `upstream ayobantu_backend` ke `127.0.0.1:18080` tanpa menyentuh `nginx.conf` global.
+  - **Next Suggested**: `T1.1` (Effort: `MEDIUM` — Gemini Helium `Medium`)
 
 - **[2027-01-01] T0.4 & T0.5 (DONE · Effort: LOW)**
   - **Files**: `Cargo.toml`, `crates/db/migrations/20270101000001_initial_schema.sql`, `crates/db/src/{lib,seed}.rs`

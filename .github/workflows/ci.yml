@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-check-and-test:
+    name: Format, Clippy, Test & Anti-PUB Audit
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ayobantu
+          POSTGRES_PASSWORD: ayobantu_ci_password
+          POSTGRES_DB: ayobantu
+          TZ: UTC
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ayobantu -d ayobantu"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgres://ayobantu:ayobantu_ci_password@127.0.0.1:5432/ayobantu
+      REDIS_URL: redis://127.0.0.1:6379
+      REDIS_KEY_PREFIX: "ayobantu:ci:"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Audit copy anti-PUB (dilarang donasi/sumbangan/berdonasi)
+        run: |
+          set -euo pipefail
+          PATTERN='\b(donasi|sumbangan|berdonasi|nominal bebas)\b'
+          TARGETS=()
+          [ -d crates/web ] && TARGETS+=(crates/web)
+          for dir in crates/*/src; do
+            [ -d "$dir" ] && TARGETS+=("$dir")
+          done
+          if [ -d android ]; then
+            TARGETS+=(android)
+          fi
+          # seed.rs menyimpan array kata terlarang untuk unit test-nya sendiri
+          if grep -RInE "$PATTERN" \
+            --exclude='htmx.min.js' \
+            --exclude='seed.rs' \
+            --exclude-dir=target \
+            --exclude-dir=build \
+            "${TARGETS[@]}"; then
+            echo "::error::Ditemukan istilah terlarang anti-PUB (donasi/sumbangan/berdonasi/nominal bebas) pada kode atau template user-facing."
+            exit 1
+          fi
+          echo "OK: Tidak ada istilah terlarang anti-PUB ditemukan."
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace tests
+        run: cargo test --workspace
