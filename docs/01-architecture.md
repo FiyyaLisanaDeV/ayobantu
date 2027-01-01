@@ -88,13 +88,23 @@ Selaras dengan Tech Spec §3, logika bisnis dibagi menjadi 7 modul jelas dengan 
 | **Upload Hardening** | Batas ukuran unggah foto bukti maks 1 MB di Nginx & Axum (Android mengompres ≤ 500 KB), validasi magic bytes JPEG/WebP, dan verifikasi ulang/strip EXIF di server sebagai lapisan pertahanan kedua (*defense-in-depth*). |
 | **Audit Trail** | Setiap perubahan status dana, alokasi, verifikasi bukti, refund, dan perubahan role wajib mencatat baris baru di `audit_logs` (*append-only*, tanpa endpoint update/delete). |
 
-## 5. Lingkungan, Deployment & Operasional
+## 5. Lingkungan, Deployment Side-by-Side VPS & Operasional
 
-- **Lingkungan**: `local` (Docker Compose + `MockQrisGateway` + MinIO), `staging` (QRIS mode uji/sandbox + S3 staging), `production` (1 VPS 4 vCPU, 8 GB RAM).
-- **Proses Produksi**:
-  - `ayobantu-server` (port internal `127.0.0.1:8080`, di belakang Nginx TLS/HTTPS).
-  - `ayobantu-worker` (binary terpisah atau subcommand `ayobantu-server worker` agar bisa di-restart independen).
-  - PostgreSQL 16 + Redis 7 (volume persisten terenkripsi di VPS).
+Proyek ini akan di-deploy **langsung ke VPS produksi berjalan side-by-side bersama proyek lain**. Seluruh konfigurasi infra wajib memenuhi prinsip **Good Neighbor (Zero Conflict)**:
+
+- **Lingkungan**: `local` (Docker Compose + `MockQrisGateway` + MinIO), `staging` (QRIS mode uji/sandbox), `production` (VPS produksi side-by-side).
+- **Isolasi Port & Jaringan (Anti-Bentrok)**:
+  - **DILARANG** mengekspos port default (`80`, `443`, `5432`, `6379`, `8080`, `9000`) ke `0.0.0.0`.
+  - `ayobantu-server` hanya bind ke loopback **`127.0.0.1:${AYOBANTU_HTTP_PORT:-18080}:8080`** (di balik reverse proxy Nginx/Caddy host melalui vhost domain khusus, **tanpa** menyentuh konfigurasi global Nginx proyek lain).
+  - PostgreSQL & Redis di produksi berjalan di internal Docker network `ayobantu_net` tanpa host port binding (atau mendukung **Mode Shared Host DB/Redis** via `DATABASE_URL` terpisah + prefix wajib `REDIS_KEY_PREFIX=ayobantu:`).
+  - Di lingkungan lokal, port host memakai offset unik (`15432`, `16379`, `19000`, `19001`, `18080`) agar aman di mesin yang menjalankan proyek lain.
+- **Isolasi Resource & Log Rotation (Docker Compose Produksi)**:
+  - `COMPOSE_PROJECT_NAME=ayobantu`, semua container/volume/network berprefix `ayobantu_`.
+  - Batas memori eksplisit agar tidak mengganggu proyek tetangga: `ayobantu-server` (`256m`), `ayobantu-worker` (`128m`), `ayobantu-postgres` (`1g`), `ayobantu-redis` (`256m`, `maxmemory 192mb allkeys-lru`).
+  - Wajib `logging: driver: json-file` dengan `max-size: "10m"`, `max-file: "5"` pada setiap service agar disk VPS tidak penuh.
+- **2 Mode Deployment Didukung Out-of-the-Box**:
+  1. **Mode A — Self-Contained Compose (Direkomendasikan)**: `docker-compose.prod.yml` menjalankan `server` + `worker` + `postgres` + `redis` terisolasi penuh; Nginx host hanya menambah 1 file site `sites-available/ayobantu.conf` → `proxy_pass http://127.0.0.1:18080`.
+  2. **Mode B — Shared Host DB/Redis**: Hanya menjalankan `server` + `worker` (Docker atau `systemd` single binary) yang terhubung ke PostgreSQL (database & role khusus `ayobantu`) dan Redis host (prefix `ayobantu:`).
 - **Observabilitas**:
   - Structured JSON logging via `tracing` + `tracing-subscriber`.
   - Error tracking via **Sentry Rust SDK (`sentry`)**.

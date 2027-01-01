@@ -2,10 +2,119 @@
 @tailwind components;
 @tailwind utilities;
 
+/* =============================================================================
+ * AyoBantu · BantuJaga — Exact Board 11 Palette + Modern Web Guidance
+ * Official palette: #08347F, #0B63CE, #7FE3F0, #FFC93C, #0F1F33, #EEF7FF
+ * ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+
+  /* Raw light / dark token pairs */
+  --ab-navy-light: #08347F;
+  --ab-navy-dark-mode: #062359;
+  --ab-navy-dark-light: #062863;
+  --ab-navy-dark-dark-mode: #04173B;
+  --ab-blue-light: #0B63CE;
+  --ab-blue-dark: #4A9AF5;
+  --ab-cyan-light: #7FE3F0;
+  --ab-cyan-dark: #7FE3F0;
+  --ab-yellow-light: #FFC93C;
+  --ab-yellow-dark: #FFC93C;
+  --ab-yellow-hover-light: #F2BA26;
+  --ab-yellow-hover-dark: #FFD666;
+  --ab-surface-light: #EEF7FF;
+  --ab-surface-dark: #0A1526;
+  --ab-card-light: #FFFFFF;
+  --ab-card-dark: #12223B;
+  --ab-tint-light: #DCEEFF;
+  --ab-tint-dark: #183259;
+  --ab-ink-light: #0F1F33;
+  --ab-ink-dark: #F1F5F9;
+  --ab-muted-light: #4A5A70;
+  --ab-muted-dark: #94A3B8;
+  --ab-placeholder-light: #8291A6;
+  --ab-placeholder-dark: #64748B;
+  --ab-divider-light: #DCE8F5;
+  --ab-divider-dark: rgba(148, 163, 184, 0.22);
+  --ab-shadow-light: 0 8px 24px rgba(8, 52, 127, 0.10);
+  --ab-shadow-dark: 0 12px 28px rgba(0, 0, 0, 0.40);
+
+  /* Active tokens (fallback for browsers without light-dark()) */
+  --ab-navy: var(--ab-navy-light);
+  --ab-navy-dark: var(--ab-navy-dark-light);
+  --ab-blue: var(--ab-blue-light);
+  --ab-cyan: var(--ab-cyan-light);
+  --ab-yellow: var(--ab-yellow-light);
+  --ab-yellow-hover: var(--ab-yellow-hover-light);
+  --ab-surface: var(--ab-surface-light);
+  --ab-card: var(--ab-card-light);
+  --ab-tint: var(--ab-tint-light);
+  --ab-ink: var(--ab-ink-light);
+  --ab-muted: var(--ab-muted-light);
+  --ab-placeholder: var(--ab-placeholder-light);
+  --ab-divider: var(--ab-divider-light);
+  --ab-shadow-card: var(--ab-shadow-light);
+  --ab-success: #15803D;
+  --ab-warning: #B45309;
+  --ab-danger: #B91C1C;
+
+  accent-color: var(--ab-blue);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ab-navy: var(--ab-navy-dark-mode);
+    --ab-navy-dark: var(--ab-navy-dark-dark-mode);
+    --ab-blue: var(--ab-blue-dark);
+    --ab-cyan: var(--ab-cyan-dark);
+    --ab-yellow: var(--ab-yellow-dark);
+    --ab-yellow-hover: var(--ab-yellow-hover-dark);
+    --ab-surface: var(--ab-surface-dark);
+    --ab-card: var(--ab-card-dark);
+    --ab-tint: var(--ab-tint-dark);
+    --ab-ink: var(--ab-ink-dark);
+    --ab-muted: var(--ab-muted-dark);
+    --ab-placeholder: var(--ab-placeholder-dark);
+    --ab-divider: var(--ab-divider-dark);
+    --ab-shadow-card: var(--ab-shadow-dark);
+    --ab-success: #4ADE80;
+    --ab-warning: #FBBF24;
+    --ab-danger: #F87171;
+  }
+}
+
+@supports (color: light-dark(white, black)) {
+  :root {
+    --ab-navy: light-dark(var(--ab-navy-light), var(--ab-navy-dark-mode));
+    --ab-navy-dark: light-dark(var(--ab-navy-dark-light), var(--ab-navy-dark-dark-mode));
+    --ab-blue: light-dark(var(--ab-blue-light), var(--ab-blue-dark));
+    --ab-yellow: light-dark(var(--ab-yellow-light), var(--ab-yellow-dark));
+    --ab-yellow-hover: light-dark(var(--ab-yellow-hover-light), var(--ab-yellow-hover-dark));
+    --ab-surface: light-dark(var(--ab-surface-light), var(--ab-surface-dark));
+    --ab-card: light-dark(var(--ab-card-light), var(--ab-card-dark));
+    --ab-tint: light-dark(var(--ab-tint-light), var(--ab-tint-dark));
+    --ab-ink: light-dark(var(--ab-ink-light), var(--ab-ink-dark));
+    --ab-muted: light-dark(var(--ab-muted-light), var(--ab-muted-dark));
+    --ab-placeholder: light-dark(var(--ab-placeholder-light), var(--ab-placeholder-dark));
+    --ab-divider: light-dark(var(--ab-divider-light), var(--ab-divider-dark));
+    --ab-success: light-dark(#15803D, #4ADE80);
+    --ab-warning: light-dark(#B45309, #FBBF24);
+    --ab-danger: light-dark(#B91C1C, #F87171);
+  }
+}
+
+/* Cross-document MPA View Transitions for Rust SSR (Askama) */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
 @layer base {
   html {
-    background-color: #F0F6FC;
-    color: #111827;
+    background-color: var(--ab-surface);
+    color: var(--ab-ink);
   }
 
   .tabular-nums {
@@ -14,17 +123,79 @@
 }
 
 @layer components {
+  /* Rule from Board 11: kuning (#FFC93C) hanya untuk aksi utama */
   .btn-cta-yellow {
-    @apply inline-flex w-full items-center justify-center rounded-full bg-brand-yellow px-6 py-3.5 text-base font-bold text-gray-900 shadow-sm transition hover:bg-brand-yellow-hover focus:outline-none focus:ring-2 focus:ring-brand-blue focus:ring-offset-2 disabled:opacity-60;
+    @apply inline-flex w-full min-h-[52px] items-center justify-center rounded-full bg-brand-yellow px-6 py-3.5 text-base font-extrabold text-[#0F1F33] shadow-sm transition hover:bg-brand-yellow-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:ring-offset-2 disabled:opacity-60;
   }
 
-  .card-surface {
-    @apply rounded-2xl bg-white p-5 shadow-card;
+  .btn-pill-secondary {
+    @apply inline-flex w-full min-h-[52px] items-center justify-center rounded-full bg-brand-card px-6 py-3.5 text-base font-bold text-brand-blue shadow-mockup-card transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:ring-offset-2;
   }
+
+  .card-mockup {
+    @apply rounded-mockup bg-brand-card p-5 shadow-mockup-card;
+  }
+}
+
+/* Native <dialog> modal & bottom-sheet scroll containment (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+  background-color: var(--ab-card);
+  color: var(--ab-ink);
+  border: 1px solid var(--ab-divider);
+  box-shadow: var(--ab-shadow-card);
+}
+
+dialog::backdrop {
+  background-color: rgba(8, 24, 58, 0.56);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Deferred form validation (:user-invalid + fallback) */
+:is(input, select, textarea):is(:user-invalid, .user-invalid-fallback) {
+  border-color: var(--ab-danger);
+}
+
+:is(input, select, textarea):is(:user-invalid, .user-invalid-fallback) + .field-error-msg {
+  display: flex;
+}
+
+.field-error-msg {
+  display: none;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--ab-danger);
+  font-size: 0.8125rem;
+  margin-top: 0.375rem;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .story-slider-track {
     scroll-behavior: auto;
+  }
+}
+
+/* Forced Colors Mode (Windows High Contrast) */
+@media (forced-colors: active) {
+  .card-mockup,
+  .btn-cta-yellow,
+  .btn-pill-secondary,
+  dialog:modal {
+    border: 2px solid CanvasText;
+    box-shadow: none;
   }
 }

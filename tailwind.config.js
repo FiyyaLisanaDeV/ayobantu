@@ -5,25 +5,37 @@ module.exports = {
     extend: {
       colors: {
         brand: {
-          navy: "#0B3D91",
-          "navy-dark": "#082B69",
-          blue: "#1565C0",
-          yellow: "#FACC3B",
-          "yellow-hover": "#EAB926",
-          surface: "#F0F6FC",
-          card: "#FFFFFF",
+          navy: "var(--ab-navy)",
+          "navy-dark": "var(--ab-navy-dark)",
+          blue: "var(--ab-blue)",
+          cyan: "var(--ab-cyan)",
+          yellow: "var(--ab-yellow)",
+          "yellow-hover": "var(--ab-yellow-hover)",
+          surface: "var(--ab-surface)",
+          card: "var(--ab-card)",
+          tint: "var(--ab-tint)",
+        },
+        ab: {
+          ink: "var(--ab-ink)",
+          muted: "var(--ab-muted)",
+          placeholder: "var(--ab-placeholder)",
+          divider: "var(--ab-divider)",
         },
         status: {
-          success: "#15803D",
-          warning: "#B45309",
-          danger: "#B91C1C",
+          success: "var(--ab-success)",
+          warning: "var(--ab-warning)",
+          danger: "var(--ab-danger)",
         },
       },
       fontFamily: {
         sans: ['"Plus Jakarta Sans"', "Inter", "ui-sans-serif", "system-ui", "sans-serif"],
       },
+      borderRadius: {
+        mockup: "24px",
+        nav: "14px",
+      },
       boxShadow: {
-        card: "0 6px 20px rgba(11, 61, 145, 0.06)",
+        "mockup-card": "var(--ab-shadow-card)",
       },
     },
   },

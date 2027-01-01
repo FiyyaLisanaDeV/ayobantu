@@ -1,6 +1,6 @@
 # 06 · Strategi Mapping Model, Effort & Efisiensi Kuota Mingguan
 
-> Dokumen ini dirancang khusus untuk memaksimalkan **kuota mingguan** (jendela 5 jam & 7 hari di Antigravity maupun layanan AI coding lainnya) saat mengeksekusi **55 tiket atomik** proyek AyoBantu (Full-Rust + Android Kotlin Compose) lintas puluhan sesi.
+> Dokumen ini dirancang khusus untuk memaksimalkan **kuota mingguan** (jendela 5 jam & 7 hari di Antigravity maupun layanan AI coding lainnya) saat mengeksekusi **60 tiket atomik** proyek AyoBantu (Full-Rust + Android Kotlin Compose) lintas puluhan sesi.
 
 ---
 
@@ -9,22 +9,22 @@
 Pemborosan kuota mingguan biasanya terjadi karena 3 hal: **(a)** membaca konteks terlalu besar di setiap turn, **(b)** memakai model penalaran berat untuk tugas repetitif, dan **(c)** *debug loop* panjang karena error runtime yang telat ketahuan. Arsitektur proyek ini memotong ketiganya dari akar:
 
 1. **Compiler Rust sebagai Validator Gratis**: `cargo check -p <crate>`, `clippy`, `SQLx` (validasi SQL), dan `Askama` (validasi template HTML) menangkap ~80% kesalahan tipe, nama kolom, dan sintaks dalam 1–3 detik — tanpa perlu membakar token model *High* untuk "review manual".
-2. **Nol Beban Baca PDF**: Seluruh isi PRD, diagram ERD 17 tabel, dan 4 layar Mockup Android sudah ditranskripsi ke Markdown modular (`docs/00`–`05`).
-3. **Progressive Disclosure**: Root `AGENTS.md` hanya ~3,5 KB (~850 token), dan aturan teknis per stack hidup di `.agents/skills/*` yang hanya dimuat saat relevan.
+2. **Nol Beban Baca PDF**: Seluruh isi PRD, diagram ERD 20 tabel, dan 11 board Mockup HTML sudah ditranskripsi ke Markdown modular (`docs/00`–`05`).
+3. **Progressive Disclosure**: Root `AGENTS.md` hanya ~3,9 KB (~900 token), dan aturan teknis per stack hidup di `.agents/skills/*` yang hanya dimuat saat relevan.
 4. **Golden Pattern Replication**: 1 contoh acuan (*Golden Pattern*) dibangun di effort `MEDIUM`, lalu 4–6 modul identik direplikasi di effort `LOW` dengan tingkat akurasi sangat tinggi.
 
 ---
 
-## 2. Distribusi 55 Tiket Berdasarkan Tier Effort
+## 2. Distribusi 60 Tiket Berdasarkan Tier Effort
 
-Dari total **55 tiket atomik** di [07-roadmap-and-tasks.md](./07-roadmap-and-tasks.md):
+Dari total **60 tiket atomik** di [07-roadmap-and-tasks.md](./07-roadmap-and-tasks.md):
 
 | Tier Effort | Jumlah Tiket | Persentase | Rekomendasi Model Antigravity | Alternatif Model Generik | Estimasi Beban Kuota Relatif |
 | :--- | :---: | :---: | :--- | :--- | :---: |
-| **Tier 1 · `LOW`** *(Fast Executor)* | **21 tiket** | **38,2%** | **Gemini Helium (`Low`)** *(fallback: Hydrogen `Low`)* | Flash / Lite / Small-Fast (`low`) | ~15–20% dari total kuota |
-| **Tier 2 · `MEDIUM`** *(Core Builder)* | **26 tiket** | **47,3%** | **Gemini Helium (`Medium`)** *(workhorse utama)* atau **Gemini Neon (`Low`)** | Mid-tier / Balanced (`medium`) | ~50–55% dari total kuota |
-| **Tier 3 · `HIGH`** *(Deep Architect)* | **8 tiket** | **14,5%** | **Gemini Neon (`Medium`/`High`)** atau **Orchestrator** *(Neon Planner + Helium Executor)* | Frontier Reasoning (`high`) | ~25–30% dari total kuota |
-| **TOTAL** | **55 tiket** | **100%** | **85,5% tiket selesai di `LOW` + `MEDIUM`** | — | **Hemat ~45–60% dibanding semua pakai `HIGH`** |
+| **Tier 1 · `LOW`** *(Fast Executor)* | **24 tiket** | **40,0%** | **Gemini Helium (`Low`)** *(fallback: Hydrogen `Low`)* | Flash / Lite / Small-Fast (`low`) | ~15–20% dari total kuota |
+| **Tier 2 · `MEDIUM`** *(Core Builder)* | **28 tiket** | **46,7%** | **Gemini Helium (`Medium`)** *(workhorse utama)* atau **Gemini Neon (`Low`)** | Mid-tier / Balanced (`medium`) | ~50–55% dari total kuota |
+| **Tier 3 · `HIGH`** *(Deep Architect)* | **8 tiket** | **13,3%** | **Gemini Neon (`Medium`/`High`)** atau **Orchestrator** *(Neon Planner + Helium Executor)* | Frontier Reasoning (`high`) | ~25–30% dari total kuota |
+| **TOTAL** | **60 tiket** | **100%** | **86,7% tiket selesai di `LOW` + `MEDIUM`** | — | **Hemat ~45–60% dibanding semua pakai `HIGH`** |
 
 > [!TIP]
 > Jika Anda menggunakan paket **Free / AI Plus / Starter Quota** (tanpa Gemini Neon), gunakan **Gemini Helium (`High`)** untuk 8 tiket Tier 3, pecah implementasi dan penulisan test-nya menjadi 2 sesi terpisah, dan wajibkan lulus semua test konkurensi `QA-01`–`QA-10`.

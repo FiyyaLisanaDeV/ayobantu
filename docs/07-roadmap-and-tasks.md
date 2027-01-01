@@ -1,18 +1,18 @@
 # 07 · Master Roadmap & Backlog Tiket Atomik (Sprint 0–6)
 
-> Total: **55 tiket atomik** — dirancang agar **1 tiket = 1 sesi agent** (sekitar 15–45 menit eksekusi fokus).
-> Distribusi Effort: **21 `LOW` (38,2%)** · **26 `MEDIUM` (47,3%)** · **8 `HIGH` (14,5%)** → **85,5% pada `LOW` + `MEDIUM`**.
+> Total: **60 tiket atomik** — dirancang agar **1 tiket = 1 sesi agent** (sekitar 15–45 menit eksekusi fokus).
+> Distribusi Effort: **24 `LOW` (40,0%)** · **28 `MEDIUM` (46,7%)** · **8 `HIGH` (13,3%)** → **86,7% pada `LOW` + `MEDIUM`**.
 
 ## Peta Dependensi Tingkat Sprint
 
 ```mermaid
 flowchart LR
     S0["Sprint 0: Foundation & DB (T0.1-T0.6)"] --> S1["Sprint 1: Auth, Master & Home (T1.1-T1.9)"]
-    S1 --> S2["Sprint 2: Order, QRIS & Checkout (T2.1-T2.9)"]
-    S2 --> S3["Sprint 3: Distribusi & Manager (T3.1-T3.9)"]
-    S2 --> S4["Sprint 4: Android Nasabah & Petugas (T4.1-T4.9)"]
+    S1 --> S2["Sprint 2: Order, QRIS & Custom Req (T2.1-T2.10)"]
+    S2 --> S3["Sprint 3: Distribusi, Kanban & Manager (T3.1-T3.10)"]
+    S2 --> S4["Sprint 4: Android Nasabah & Petugas (T4.1-T4.10)"]
     S3 --> S4
-    S3 --> S5["Sprint 5: Admin, Refund & Hardening (T5.1-T5.7)"]
+    S3 --> S5["Sprint 5: Admin, Finance/Margin & QA (T5.1-T5.9)"]
     S4 --> S5
     S5 --> S6["Sprint 6: Pilot RSUD & Rilis (T6.1-T6.6)"]
 ```
@@ -27,7 +27,7 @@ flowchart LR
 - **Deliverables**:
   - `Cargo.toml` workspace (Edition 2024) dengan 8 member crate: `domain`, `db`, `payment`, `services`, `api`, `web`, `worker`, `server`.
   - Salin `docs/templates/rust-AGENTS.md` ke `crates/AGENTS.md`.
-  - Setup Tailwind CSS CLI config (tokens warna `#0B3D91`, `#FACC3B`, `#1565C0`, `#F0F6FC`) + aset statis lokal `htmx.min.js` di `crates/web/static/`.
+  - Setup Tailwind CSS CLI config (tokens warna Board 11) + aset statis lokal `htmx.min.js` di `crates/web/static/`.
   - `.env.example` lengkap untuk `local`/`staging`/`production`.
 - **Verifikasi**: `cargo check --workspace`
 
@@ -36,26 +36,26 @@ flowchart LR
 - **Konteks Wajib**: `docs/02-database-erd.md` §1 & §5, `docs/03-api-contract.md` §1
 - **Deliverables**:
   - Newtype `Rupiah(i64)` (aritmetika aman `checked_mul`/`checked_sub`, format `"Rp30.000"`, `serde`, `utoipa::ToSchema`).
-  - Enum FSM + `can_transition_to()`: `UserRole`, `ProgramStatus`, `OrderStatus`, `PaymentStatus`, `DistributionStatus`, `ProofStatus`, `RefundStatus`, `MessageModerationStatus`.
+  - Enum FSM + `can_transition_to()`: `UserRole`, `ProgramStatus`, `OrderStatus`, `PaymentStatus`, `DistributionStatus`, `ProofStatus`, `RefundStatus`, `MessageModerationStatus`, `CustomRequestStatus`, `TxDirection`, `FinancialTxType`.
   - Struct `ApiErrorResponse { code, message, errors }` & enum `ApiErrorCode`.
   - Helper zona waktu `to_wita(DateTime<Utc>)` dan `wita_date(DateTime<Utc>)`.
   - Unit test lengkap untuk semua transisi valid & ilegal.
 - **Verifikasi**: `cargo test -p ayobantu-domain && cargo clippy -p ayobantu-domain -- -D warnings`
 
-### `T0.3` · Docker Compose Lokal + Pool `crates/db` + Healthcheck `crates/server`
+### `T0.3` · Docker Compose Side-by-Side (Port Non-Bentrok) + Pool `crates/db` + Healthcheck `crates/server`
 - **Effort**: `MEDIUM` (Helium `Medium`) · **Target**: `infra/`, `crates/db`, `crates/server` · **Dep**: `T0.1`
 - **Konteks Wajib**: `docs/01-architecture.md` §5
 - **Deliverables**:
-  - `infra/docker-compose.yml` (PostgreSQL 16, Redis 7, MinIO S3 dengan auto-create bucket privat `ayobantu-private`).
-  - Pool `sqlx::PgPool` + `deadpool_redis` + konfigurasi tervalidasi dari env.
+  - `infra/docker-compose.yml` (lokal, prefix `ayobantu_`, bind `127.0.0.1` port non-bentrok: PG `15432`, Redis `16379`, MinIO `19000`/`19001`) + `infra/docker-compose.prod.yml` (produksi side-by-side: PG/Redis internal network tanpa host port, `ayobantu-server` bind `127.0.0.1:${AYOBANTU_HTTP_PORT:-18080}:8080`, `mem_limit` & log rotation `10m × 5`).
+  - Pool `sqlx::PgPool` + `deadpool_redis` (dengan `REDIS_KEY_PREFIX=ayobantu:`) + konfigurasi tervalidasi dari env.
   - Binary `ayobantu-server` dengan `GET /healthz` & `GET /readyz` (cek PG + Redis) dan graceful shutdown.
-- **Verifikasi**: `cargo check -p ayobantu-server && docker compose -f infra/docker-compose.yml config`
+- **Verifikasi**: `cargo check -p ayobantu-server && docker compose -f infra/docker-compose.yml config && docker compose -f infra/docker-compose.prod.yml config`
 
-### `T0.4` · Migrasi SQLx untuk Seluruh 17 Tabel PostgreSQL & Indeks
+### `T0.4` · Migrasi SQLx untuk Seluruh 20 Tabel PostgreSQL & Indeks
 - **Effort**: `LOW` (Helium `Low`) · **Target**: `crates/db/migrations/` · **Dep**: `T0.3`
 - **Konteks Wajib**: `docs/02-database-erd.md` (seluruh §3 & §4)
 - **Deliverables**:
-  - File migrasi SQL deterministik untuk 17 tabel (`users`, `programs`, `packages`, `story_slides`, `hospitals`, `wards`, `user_hospitals`, `orders`, `payments`, `payment_events`, `distributions`, `allocations`, `delivery_proofs`, `refunds`, `expenses`, `device_tokens`, `audit_logs`).
+  - File migrasi SQL deterministik untuk 20 tabel (`users`, `programs`, `packages` + `cost_price`/`daily_stock`, `story_slides`, `hospitals`, `wards`, `user_hospitals`, `orders`, `order_items`, `custom_requests`, `payments` + `mdr_fee`, `payment_events`, `distributions`, `allocations`, `delivery_proofs`, `refunds`, `expenses`, `financial_transactions`, `device_tokens`, `audit_logs`).
   - Semua `CHECK` constraint, `UNIQUE`, composite index, dan partial unique index `uq_payments_pending_amount`.
   - Test migrasi berjalan bersih pada database kosong.
 - **Verifikasi**: `cargo test -p ayobantu-db`
@@ -67,13 +67,13 @@ flowchart LR
   - Binary/subcommand seeder idempoten: `RSUD Abunawas Kendari` (`daily_quota = 50`, 3 bangsal contoh), program `AyoBantu → BantuJaga`, paket `Paket Air Penjaga Pasien` (`3 botol × 1,5 L`, `30000`), 3 `story_slides` beranda, serta akun dev (`admin`, `manager`, `courier`, `customer`).
 - **Verifikasi**: `cargo test -p ayobantu-db`
 
-### `T0.6` · GitHub Actions CI + Multi-Stage `Dockerfile` + Konfigurasi Nginx
+### `T0.6` · GitHub Actions CI + Multi-Stage `Dockerfile` + Site-Only Nginx Vhost
 - **Effort**: `MEDIUM` (Helium `Medium`) · **Target**: `.github/workflows/`, `infra/` · **Dep**: `T0.4`
 - **Konteks Wajib**: `docs/01-architecture.md` §5, `docs/05-testing-and-qa.md` §1
 - **Deliverables**:
   - `.github/workflows/ci.yml`: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (dengan PostgreSQL 16 + Redis 7 service), plus step audit kata terlarang anti-donasi.
   - Multi-stage `infra/Dockerfile` (`cargo-chef` caching) menghasilkan image slim < 80 MB.
-  - `infra/nginx/ayobantu.conf` (TLS headers, gzip/brotli, `client_max_body_size 2M`, proxy ke `127.0.0.1:8080`).
+  - `infra/nginx/ayobantu.conf` (**site-only vhost** untuk `/etc/nginx/sites-available/ayobantu.conf` agar tidak mengganggu proyek lain di VPS: domain khusus, TLS headers, gzip/brotli, `client_max_body_size 2M`, `proxy_pass http://127.0.0.1:18080`).
 - **Verifikasi**: `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings`
 
 ---
@@ -237,6 +237,14 @@ flowchart LR
   - Test paralel (`tokio::join!`) webhook duplikat, penolakan HMAC/timestamp, `AMOUNT_MISMATCH`, pembayaran pasca-`EXPIRED` masuk `LATE_REVIEW`, alokasi 5 kode unik paralel + cooldown 24 jam, dan anti-IDOR lintas nasabah.
 - **Verifikasi**: `cargo test -p ayobantu-payment && cargo test -p ayobantu-api --test '*payment*' --test '*webhook*' --test '*idor*'`
 
+### `T2.10` · Modul Backend Permintaan Khusus (`custom_requests` + Penawaran + Konversi ke `orders`)
+- **Effort**: `MEDIUM` (Helium `Medium`) · **Target**: `crates/db`, `crates/services`, `crates/api` · **Dep**: `T2.1`
+- **Konteks Wajib**: `docs/02-database-erd.md` §3.19, `docs/03-api-contract.md` §2.7
+- **Deliverables**:
+  - Endpoint Nasabah `POST/GET /api/v1/custom-requests` & `POST /api/v1/custom-requests/{id}/approve` (validasi belum kedaluwarsa, buat `orders` + `order_items` dengan snapshot `quoted_cost_price` dalam 1 transaksi).
+  - Endpoint Admin/Manager `GET /api/v1/admin/custom-requests`, `POST .../quote`, `POST .../reject` + worker auto-expire penawaran lewat `quote_expires_at`.
+- **Verifikasi**: `cargo test -p ayobantu-api custom_requests`
+
 ---
 
 ## Sprint 3 · Distribusi, API Petugas & Dashboard Manager 7 Menu (Target: Minggu 6–7)
@@ -293,13 +301,11 @@ flowchart LR
   - Daftarkan sebagai *Golden Pattern Dashboard* di `docs/PROGRESS.md`.
 - **Verifikasi**: `cargo test -p ayobantu-web manager_home`
 
-### `T3.7` · Dashboard Manager SSR: `/manager/jadwal`, `/manager/petugas` & `/manager/verifikasi`
+### `T3.7` · Dashboard Manager SSR: `/manager/pengantaran` (Kanban 4 Kolom), `/jadwal`, `/petugas` & `/verifikasi`
 - **Effort**: `MEDIUM` (Helium `Medium`) · **Target**: `crates/web` · **Dep**: `T3.6`
 - **Konteks Wajib**: `docs/04-ui-ux-design-system.md` §5, file Golden Pattern `T3.6`
 - **Deliverables**:
-  - `/manager/jadwal`: tampilan per tanggal WITA, RS, bangsal + progress bar sisa `daily_quota`, aksi ubah petugas/jam/batalkan.
-  - `/manager/petugas`: beban tugas, selesai, ditolak + aksi *Alihkan Tugas*.
-  - `/manager/verifikasi`: tampilan foto presigned URL, metadata WITA, tombol Setujui & Tolak (dengan alasan) via HTMX swap.
+  - `/manager/pengantaran` (Board 8 Kanban 4 kolom: `Dibayar`, `Dijadwalkan`, `Diantar`, `Perlu verifikasi`) + `/manager/jadwal` (progress bar sisa `daily_quota`), `/manager/petugas`, dan `/manager/verifikasi` (presigned URL, tombol Setujui/Tolak HTMX).
 - **Verifikasi**: `cargo test -p ayobantu-web manager_ops`
 
 ### `T3.8` · Dashboard Manager SSR: `/manager/kendala` & `/manager/laporan`
@@ -319,6 +325,13 @@ flowchart LR
   - Test retry bukti kurir 3× dengan `client_uuid` sama → hanya 1 baris DB.
   - Test scoping `user_hospitals`, penolakan tanpa 2FA, dan anti-self-verification.
 - **Verifikasi**: `cargo test -p ayobantu-api --test '*concurrency*' --test '*rbac*' --test '*courier*'`
+
+### `T3.10` · Web SSR Cerita Pembuka (`/cerita`), Form `/permintaan-khusus` & Admin Split-View Penawaran
+- **Effort**: `LOW` (Helium `Low`) · **Target**: `crates/web` · **Dep**: `T2.10`, `T3.6`
+- **Konteks Wajib**: `docs/04-ui-ux-design-system.md` §5, file Golden Pattern `T1.7` & `T3.6`
+- **Deliverables**:
+  - Halaman publik `/cerita` (Board 0), form nasabah `/permintaan-khusus` (Board 6), dan halaman split-view `/admin/custom-requests` (Board 9: daftar permintaan + panel *Buat penawaran*).
+- **Verifikasi**: `cargo test -p ayobantu-web custom_requests`
 
 ---
 
@@ -400,38 +413,45 @@ flowchart LR
   - Tambah job Android (`./gradlew testDebugUnitTest assembleDebug` + audit anti-donasi `strings.xml`) di `.github/workflows/ci.yml`.
 - **Verifikasi**: `cd android && ./gradlew testDebugUnitTest assembleDebug`
 
+### `T4.10` · Android Layar Cerita Pembuka (Board 0), Multi-Paket & Form Permintaan Khusus (Board 6)
+- **Effort**: `LOW` (Helium `Low`) · **Target**: `android/feature/home`, `android/feature/order` · **Dep**: `T4.5`, `T2.10`
+- **Konteks Wajib**: `docs/04-ui-ux-design-system.md` §3
+- **Deliverables**:
+  - Layar Cerita Pembuka tanpa login, pemilih multi-paket di Layar A2, dan layar Form Permintaan Khusus + persetujuan penawaran.
+- **Verifikasi**: `cd android && ./gradlew :feature:home:testDebugUnitTest :feature:order:testDebugUnitTest`
+
 ---
 
-## Sprint 5 · Dashboard Admin, Refund, Biaya, Laporan & Hardening (Target: Minggu 10–11)
+## Sprint 5 · Dashboard Admin, Keuangan/Margin, Refund & Hardening (Target: Minggu 10–11)
 
 ### `T5.1` · Workflow Refund Penuh (Ajukan Manajer → Setujui Admin + Bukti Transfer S3)
 - **Effort**: `MEDIUM` (Helium `Medium`) · **Target**: `crates/db`, `crates/services`, `crates/api` · **Dep**: `T3.4`, `T3.2`
 - **Konteks Wajib**: `docs/02-database-erd.md` §3.14 & §5 (#7), `docs/03-api-contract.md` §2.6–2.7
 - **Deliverables**:
   - `POST /api/v1/manager/refunds`: validasi `qty <= orders.qty - verified_delivered_qty` & `amount <= payments.amount`.
-  - `POST /api/v1/admin/refunds/{id}/approve` (terima upload bukti transfer manual ke S3 privat), ubah status refund → `COMPLETED`, ubah order → `REFUNDED` bila seluruh sisa qty di-refund, catat `audit_logs`.
+  - `POST /api/v1/admin/refunds/{id}/approve` (terima upload bukti transfer manual ke S3 privat), ubah status refund → `COMPLETED`, ubah order → `REFUNDED` bila seluruh sisa qty di-refund, catat `REFUND_OUT` di ledger & `audit_logs`.
 - **Verifikasi**: `cargo test -p ayobantu-api refunds`
 
 ### `T5.2` · Modul Biaya (`expenses`) & API Viewer `audit_logs`
 - **Effort**: `LOW` (Helium `Low`) · **Target**: `crates/db`, `crates/services`, `crates/api` · **Dep**: `T3.2`, `T1.3`
 - **Konteks Wajib**: `docs/02-database-erd.md` §3.15 & §3.17, `docs/03-api-contract.md` §2.7, file Golden Pattern `T1.4`
 - **Deliverables**:
-  - CRUD `/api/v1/admin/expenses` (dengan upload struk S3 privat) + `GET /api/v1/admin/audit-logs` (filter `entity`, `action`, `actor_id`, rentang tanggal, cursor pagination).
+  - CRUD `/api/v1/admin/expenses` (dengan upload struk S3 privat + catat `EXPENSE_OUT` di ledger) + `GET /api/v1/admin/audit-logs` (filter `entity`, `action`, `actor_id`, rentang tanggal, cursor pagination).
 - **Verifikasi**: `cargo test -p ayobantu-api expenses audit_logs`
 
 ### `T5.3` · Ekspor CSV Streaming Admin & Moderasi Pesan Penerima
-- **Effort**: `LOW` (Helium `Low`) · **Target**: `crates/services`, `crates/api` · **Dep**: `T5.1`, `T5.2`
+- **Effort**: `LOW` (Helium `Low`) · **Target**: `crates/services`, `crates/api` · **Dep**: `T5.1`, `T5.2`, `T5.8`
 - **Konteks Wajib**: `docs/03-api-contract.md` §2.7, `docs/02-database-erd.md` §3.8
 - **Deliverables**:
-  - Streaming CSV `GET /api/v1/admin/reports/{orders,distributions,finance}.csv` (nominal integer Rupiah, waktu WITA, formula CSV injection sanitized).
+  - Streaming CSV `GET /api/v1/admin/reports/{orders,distributions,finance,transactions,pnl}.csv` (nominal integer Rupiah, waktu WITA, formula CSV injection sanitized).
   - Endpoint moderasi `orders.recipient_message` (`APPROVED` / `REJECTED`) oleh Manajer/Admin sebelum pesan tampil ke petugas.
 - **Verifikasi**: `cargo test -p ayobantu-api reports`
 
-### `T5.4` · Dashboard Admin SSR: CRUD `programs`, `packages` & `story_slides`
+### `T5.4` · Dashboard Admin SSR: CRUD `programs`, `packages` (+ HPP & Stok Harian) & `story_slides`
 - **Effort**: `LOW` (Helium `Low`) · **Target**: `crates/web` · **Dep**: `T3.6`, `T1.6`
 - **Konteks Wajib**: `docs/04-ui-ux-design-system.md` §5, file Golden Pattern `T3.6`
 - **Deliverables**:
-  - Halaman `/admin/programs`, `/admin/packages`, `/admin/slides` dengan form HTMX, upload gambar cover/slide, dan pengaturan urutan `sort_order`.
+  - Halaman `/admin/programs`, `/admin/packages` (kolom Harga Jual, Modal HPP, Margin/Paket, Stok harian, Status), `/admin/slides` dengan modal `<dialog>` HTMX.
 - **Verifikasi**: `cargo test -p ayobantu-web admin_catalog`
 
 ### `T5.5` · Dashboard Admin SSR: CRUD `hospitals`, `wards` & `users` (+ `user_hospitals`)
@@ -445,15 +465,32 @@ flowchart LR
 - **Effort**: `LOW` (Helium `Low`) · **Target**: `crates/web` · **Dep**: `T5.1`, `T5.2`, `T5.3`, `T5.5`
 - **Konteks Wajib**: `docs/04-ui-ux-design-system.md` §5, file Golden Pattern `T3.6`
 - **Deliverables**:
-  - Halaman persetujuan refund (+ upload bukti transfer), pencatatan biaya usaha, tampilan `audit_logs` dengan diff `before`/`after`, serta tombol unduh 3 laporan CSV.
+  - Halaman persetujuan refund (+ upload bukti transfer), pencatatan biaya usaha, tampilan `audit_logs` dengan diff `before`/`after`, serta tombol unduh laporan CSV.
 - **Verifikasi**: `cargo test -p ayobantu-web admin_finance`
 
+### `T5.8` · Backend Ledger `financial_transactions`, Modal Usaha, Laporan P&L & Analisis Margin API
+- **Effort**: `MEDIUM` (Helium `Medium`) · **Target**: `crates/db`, `crates/services`, `crates/api` · **Dep**: `T5.1`, `T5.2`
+- **Konteks Wajib**: `docs/02-database-erd.md` §3.18 & §3.20, `docs/03-api-contract.md` §2.7
+- **Deliverables**:
+  - Writer transaksional *append-only* `financial_transactions` pada event `PAYMENT_PAID` (`REVENUE_ORDER` + `MDR_FEE`), `REFUND_COMPLETED` (`REFUND_OUT`), `EXPENSE_CREATED` (`EXPENSE_OUT`), dan `POST /api/v1/admin/finance/capital` (`CAPITAL_IN`/`CAPITAL_OUT`).
+  - `GET /api/v1/admin/finance/summary` (Laba Rugi P&L, Gross/Net Margin basis points, *Unit Economics* per paket, Saldo Kas/Modal Kerja — semua integer `Rupiah(i64)`).
+  - `GET /api/v1/admin/finance/transactions` (History Transaksi cursor pagination + filter WITA).
+- **Verifikasi**: `cargo test -p ayobantu-api finance`
+
+### `T5.9` · Dashboard Admin SSR: `/admin/finance` (P&L, Modal & Margin) & `/admin/finance/transactions`
+- **Effort**: `LOW` (Helium `Low`) · **Target**: `crates/web` · **Dep**: `T5.8`, `T5.6`
+- **Konteks Wajib**: `docs/04-ui-ux-design-system.md` §5, file Golden Pattern `T3.6`
+- **Deliverables**:
+  - Halaman `/admin/finance`: 4 kartu KPI keuangan, rincian P&L, kalkulator/tabel *Unit Economics* per paket (peringatan margin < 15%), dan modal `<dialog>` *Catat Modal / Biaya*.
+  - Halaman `/admin/finance/transactions`: tabel History Transaksi dengan filter Masuk/Keluar/Tipe, pencarian kode, saldo kas berjalan, serta tombol ekspor `transactions.csv` & `pnl.csv`.
+- **Verifikasi**: `cargo test -p ayobantu-web admin_finance_ledger`
+
 ### `T5.7` · Audit Keamanan Menyeluruh & Suite E2E Otomatis 8-Langkah
-- **Effort**: `HIGH` (Neon `Medium`/`High`) · **Target**: `crates/api`, `crates/web`, `tests/` · **Dep**: `T5.6`, `T4.9`
+- **Effort**: `HIGH` (Neon `Medium`/`High`) · **Target**: `crates/api`, `crates/web`, `tests/` · **Dep**: `T5.9`, `T4.10`
 - **Konteks Wajib**: `docs/05-testing-and-qa.md` §2–3 (seluruh `QA-01` s.d. `QA-10` & E2E 8-langkah)
 - **Deliverables**:
   - Audit keamanan & test penetrasi otomatis: IDOR semua endpoint, CSRF bypass check, rate-limit check, 2FA bypass check, XSS check pada `recipient_message`/`reject_reason`, dan upload file non-gambar/EXIF check.
-  - Test E2E penuh (Publik → Pesan → QRIS `MockQrisGateway` → Webhook → Jadwal Manager → Bukti Offline Kurir → Verifikasi → Notifikasi → Serah Kurang → Refund → CSV).
+  - Test E2E penuh (Publik → Pesan → QRIS `MockQrisGateway` → Webhook → Jadwal Manager → Bukti Offline Kurir → Verifikasi → Notifikasi → Serah Kurang → Refund → Laporan Keuangan/Ledger → CSV).
 - **Verifikasi**: `cargo test --workspace`
 
 ---

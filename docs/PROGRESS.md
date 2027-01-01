@@ -5,18 +5,18 @@
 
 ## Ringkasan Progres Keseluruhan
 
-- **Fase Saat Ini**: **Sprint 0 — Berjalan (`T0.1`–`T0.2` selesai)**
-- **Progres Total**: `2 / 55` tiket selesai (**3,6%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T0.3`** (*Docker Compose Lokal + Pool `crates/db` + Healthcheck `crates/server`* · Effort: **`MEDIUM`**)
+- **Fase Saat Ini**: **Sprint 0 — Berjalan (`T0.1`–`T0.2` selesai + Sinkronisasi 11 Board & Modul Keuangan)**
+- **Progres Total**: `2 / 60` tiket selesai (**3,3%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T0.3`** (*Docker Compose Side-by-Side + Pool `crates/db` + Healthcheck `crates/server`* · Effort: **`MEDIUM`**)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
-| **Sprint 0** | Fondasi Cargo Workspace, 17 Tabel DB, Docker & CI | 2 | 6 | 33% |
+| **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 2 | 6 | 33% |
 | **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 0 | 9 | 0% |
-| **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook & Web Checkout | 0 | 9 | 0% |
-| **Sprint 3** | Distribusi FIFO, API Petugas & Dashboard Manager 7 Menu | 0 | 9 | 0% |
-| **Sprint 4** | Android Kotlin Compose (Nasabah + Petugas Offline) & FCM | 0 | 9 | 0% |
-| **Sprint 5** | Dashboard Admin, Refund, Biaya, Audit, CSV & Hardening | 0 | 7 | 0% |
+| **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 0 | 10 | 0% |
+| **Sprint 3** | Distribusi FIFO, Kanban 4 Kolom, API Petugas & Dashboard Manager | 0 | 10 | 0% |
+| **Sprint 4** | Android Kotlin Compose (Nasabah + Petugas Offline + Permintaan Khusus) & FCM | 0 | 10 | 0% |
+| **Sprint 5** | Dashboard Admin, Keuangan/History/Modal/Margin, Refund & Hardening | 0 | 9 | 0% |
 | **Sprint 6** | Pilot RSUD Abunawas Kendari, Backup, Play Store & Rilis | 0 | 6 | 0% |
 
 ---
@@ -28,23 +28,23 @@ Diisi otomatis ketika tiket *Golden Pattern* selesai dikerjakan:
 | Pola | Tiket Asal | Path File Acuan | Status |
 | :--- | :---: | :--- | :---: |
 | CRUD Rust (Repo SQLx + Service + Axum `utoipa` + `#[sqlx::test]`) | `T1.4` | *(belum dibuat)* | `PENDING` |
-| Web SSR Publik (Askama Base Layout + Tailwind Mockup + HTMX) | `T1.7` | *(belum dibuat)* | `PENDING` |
-| Dashboard Manager/Admin SSR (Sidebar + 2FA Guard + HTMX Table) | `T3.6` | *(belum dibuat)* | `PENDING` |
+| Web SSR Publik (Askama Base Layout + Tailwind Board 11 + HTMX) | `T1.7` | *(belum dibuat)* | `PENDING` |
+| Dashboard Manager/Admin SSR (Sidebar `#08347F` + 2FA Guard + HTMX Table) | `T3.6` | *(belum dibuat)* | `PENDING` |
 | Android Screen + ViewModel + Hilt + Unit Test | `T4.4` | *(belum dibuat)* | `PENDING` |
 
 ---
 
-## Status Board Tiket (Sprint 0–6)
+## Status Board Tiket (Sprint 0–6 · Total 60 Tiket)
 
 Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 
 ### Sprint 0
 - [x] `T0.1` · `DONE` · `MEDIUM` — Scaffold Cargo Workspace (8 Crates) + Scoped AGENTS.md + Tailwind/HTMX Base
-- [ ] `T0.2` · `TODO` · `LOW` — Implementasi `crates/domain` (Rupiah, FSM Enums, Error Codes)
-- [ ] `T0.3` · `TODO` · `MEDIUM` — Docker Compose Lokal + Pool `crates/db` + Healthcheck `crates/server`
-- [ ] `T0.4` · `TODO` · `LOW` — Migrasi SQLx untuk Seluruh 17 Tabel PostgreSQL & Indeks
+- [x] `T0.2` · `DONE` · `LOW` — Implementasi `crates/domain` (Rupiah, FSM Enums, Error Codes)
+- [ ] `T0.3` · `TODO` · `MEDIUM` — Docker Compose Side-by-Side (Port Non-Bentrok) + Pool `crates/db` + Healthcheck `crates/server`
+- [ ] `T0.4` · `TODO` · `LOW` — Migrasi SQLx untuk Seluruh 20 Tabel PostgreSQL & Indeks
 - [ ] `T0.5` · `TODO` · `LOW` — Seeder Data Awal Pengembangan (RSUD Abunawas + BantuJaga)
-- [ ] `T0.6` · `TODO` · `MEDIUM` — GitHub Actions CI + Multi-Stage Dockerfile + Konfigurasi Nginx
+- [ ] `T0.6` · `TODO` · `MEDIUM` — GitHub Actions CI + Multi-Stage Dockerfile + Site-Only Nginx Vhost
 
 ### Sprint 1
 - [ ] `T1.1` · `TODO` · `MEDIUM` — Modul `auth` (Google JWKS, API Bearer Token, Web Session & CSRF)
@@ -63,10 +63,11 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 - [ ] `T2.3` · `TODO` · `HIGH` — Webhook `POST /api/v1/webhooks/qris` (HMAC-SHA256, Idempoten, `LATE_REVIEW`)
 - [ ] `T2.4` · `TODO` · `MEDIUM` — `crates/worker` (Expiry 15m & Rekonsiliasi QRIS 10m)
 - [ ] `T2.5` · `TODO` · `MEDIUM` — Endpoint Pembayaran Nasabah & QR SVG Generator
-- [ ] `T2.6` · `TODO` · `MEDIUM` — Web SSR `/program/{slug}` (Form Pesan Mockup A2)
+- [ ] `T2.6` · `TODO` · `MEDIUM` — Web SSR `/program/{slug}` (Form Pesan Multi-Paket)
 - [ ] `T2.7` · `TODO` · `MEDIUM` — Web SSR `/bayar/{code}` (QRIS, Countdown & HTMX Polling)
 - [ ] `T2.8` · `TODO` · `LOW` — Web SSR `/pesanan` & `/pesanan/{code}` (Riwayat, Nota & Linimasa)
 - [ ] `T2.9` · `TODO` · `HIGH` — Suite Uji Konkurensi & Integritas Pembayaran (`QA-01/05/06/07/08`)
+- [ ] `T2.10` · `TODO` · `MEDIUM` — Modul Backend Permintaan Khusus (`custom_requests` + Penawaran + Konversi ke `orders`)
 
 ### Sprint 3
 - [ ] `T3.1` · `TODO` · `HIGH` — Engine Alokasi FIFO & Penjadwalan (`SELECT ... FOR UPDATE` + `daily_quota`)
@@ -75,9 +76,10 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 - [ ] `T3.4` · `TODO` · `MEDIUM` — Engine Verifikasi & Penolakan Bukti (Anti-Self-Verify & Serah Kurang)
 - [ ] `T3.5` · `TODO` · `MEDIUM` — API Dashboard Manager & Worker SLA (>5d / >7d)
 - [ ] `T3.6` · `TODO` · `MEDIUM` — *Golden Pattern Dashboard* (`/manager` Hari Ini 30s Live & `/manager/antrean`)
-- [ ] `T3.7` · `TODO` · `MEDIUM` — Dashboard Manager SSR (`/jadwal`, `/petugas`, `/verifikasi`)
+- [ ] `T3.7` · `TODO` · `MEDIUM` — Dashboard Manager SSR (`/pengantaran` Kanban 4 Kolom, `/jadwal`, `/petugas`, `/verifikasi`)
 - [ ] `T3.8` · `TODO` · `LOW` — Dashboard Manager SSR (`/kendala`, `/laporan`)
 - [ ] `T3.9` · `TODO` · `HIGH` — Suite Uji Konkurensi Distribusi & Keamanan RBAC (`QA-02/03/04/09`)
+- [ ] `T3.10` · `TODO` · `LOW` — Web SSR Cerita Pembuka (`/cerita`), Form `/permintaan-khusus` & Admin Split-View Penawaran
 
 ### Sprint 4
 - [ ] `T4.1` · `TODO` · `MEDIUM` — Scaffold Multi-Modul Android + Hilt + Compose Theme
@@ -89,14 +91,17 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 - [ ] `T4.7` · `TODO` · `MEDIUM` — `:feature:courier` (Tugas, Detail, CameraX ≤500KB & Strip EXIF)
 - [ ] `T4.8` · `TODO` · `MEDIUM` — Integrasi FCM Push (Backend Worker + Android)
 - [ ] `T4.9` · `TODO` · `LOW` — Unit Test Android (`QA-04/10`) & CI Android Job
+- [ ] `T4.10` · `TODO` · `LOW` — Android Layar Cerita Pembuka (Board 0), Multi-Paket & Form Permintaan Khusus (Board 6)
 
 ### Sprint 5
 - [ ] `T5.1` · `TODO` · `MEDIUM` — Workflow Refund Penuh (Ajukan → Setujui + Bukti S3)
 - [ ] `T5.2` · `TODO` · `LOW` — Modul Biaya (`expenses`) & API Viewer `audit_logs`
 - [ ] `T5.3` · `TODO` · `LOW` — Ekspor CSV Streaming Admin & Moderasi Pesan Penerima
-- [ ] `T5.4` · `TODO` · `LOW` — Dashboard Admin SSR: CRUD `programs`, `packages`, `slides`
+- [ ] `T5.4` · `TODO` · `LOW` — Dashboard Admin SSR: CRUD `programs`, `packages` (+ HPP & Stok Harian), `slides`
 - [ ] `T5.5` · `TODO` · `LOW` — Dashboard Admin SSR: CRUD `hospitals`, `wards`, `users` + `user_hospitals`
 - [ ] `T5.6` · `TODO` · `LOW` — Dashboard Admin SSR: `/refunds`, `/expenses`, `/audit-logs`, `/reports`
+- [ ] `T5.8` · `TODO` · `MEDIUM` — Backend Ledger `financial_transactions`, Modal Usaha, Laporan P&L & Analisis Margin API
+- [ ] `T5.9` · `TODO` · `LOW` — Dashboard Admin SSR: `/admin/finance` (P&L, Modal & Margin) & `/admin/finance/transactions`
 - [ ] `T5.7` · `TODO` · `HIGH` — Audit Keamanan Menyeluruh & Suite E2E Otomatis 8-Langkah
 
 ### Sprint 6
@@ -111,20 +116,26 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 
 ## Handoff Log (Terbaru di Atas)
 
+- **[2027-01-01] SYNC · 11-Board Mockup HTML, Side-by-Side VPS & Finance/Margin Module (DONE)**
+  - **Files**: `tailwind.config.js`, `crates/web/static/{input.css,icons/*.svg}`, `crates/domain/src/{enums,lib}.rs`, `.env.example`, `docs/{00,01,02,03,04,06,07,PROGRESS}.md`
+  - **Verified**: `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` (12/12 passed), audit 20 tabel ERD, 60 tiket WBS DAG valid (86,7% LOW+MEDIUM), exact Board 11 palette & Modern Web Guidance.
+  - **Notes/Gotchas**: VPS side-by-side port loopback (`18080/15432/16379/19000`) + `REDIS_KEY_PREFIX=ayobantu:`. Tambahan tabel `order_items`, `custom_requests`, dan `financial_transactions` + snapshot HPP `unit_cost_price` & `mdr_fee`.
+  - **Next Suggested**: `T0.3` (Effort: `MEDIUM` — Gemini Helium `Medium`)
+
 - **[2027-01-01] T0.2 (DONE · Effort: LOW)**
   - **Files**: `Cargo.toml`, `Cargo.lock`, `crates/domain/Cargo.toml`, `crates/domain/src/{lib,money,enums,error,time}.rs`
   - **Verified**: `cargo fmt -p ayobantu-domain && cargo test -p ayobantu-domain && cargo clippy -p ayobantu-domain --all-targets -- -D warnings` (11/11 passed, exit 0)
-  - **Notes/Gotchas**: `Rupiah(i64)` dengan checked arithmetic & format Indonesia, 9 enum + FSM `can_transition_to()`, `ApiErrorCode` + `ApiErrorResponse`, dan helper WITA (`Asia/Makassar`). `thiserror` belum dipakai sampai `AppError` di `services`/`db`.
+  - **Notes/Gotchas**: `Rupiah(i64)` dengan checked arithmetic & format Indonesia, enum FSM `can_transition_to()`, `ApiErrorCode` + `ApiErrorResponse`, dan helper WITA (`Asia/Makassar`).
   - **Next Suggested**: `T0.3` (Effort: `MEDIUM` — Gemini Helium `Medium`)
 
 - **[2027-01-01] T0.1 (DONE · Effort: MEDIUM)**
   - **Files**: `Cargo.toml`, `Cargo.lock`, `.gitignore`, `.env.example`, `tailwind.config.js`, `crates/AGENTS.md`, `crates/{domain,db,payment,services,api,web,worker,server}/`, `crates/web/static/{input.css,htmx.min.js}`
   - **Verified**: `cargo check --workspace && cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` (exit 0)
-  - **Notes/Gotchas**: Toolchain `rustc/cargo 1.100.0` (Edition 2024, resolver 3); workspace lints forbid `unsafe`, deny `unwrap_used`/`expect_used`. `cargo` prints `unused_dependencies` warnings until crates import each other in `T0.2+`.
+  - **Notes/Gotchas**: Toolchain `rustc/cargo 1.100.0` (Edition 2024, resolver 3); workspace lints forbid `unsafe`, deny `unwrap_used`/`expect_used`.
   - **Next Suggested**: `T0.2` (Effort: `LOW` — Gemini Helium `Low`)
 
 - **[2027-01-01] SETUP · Multi-Session Documentation & Agent OS (DONE)**
   - **Files**: `AGENTS.md`, `README.md`, `.agents/skills/*/SKILL.md` (5 skills), `docs/00`–`07`, `docs/PROGRESS.md`, `docs/OPEN_DECISIONS.md`, `docs/adr/ADR-001..004`, `docs/templates/*-AGENTS.md`
-  - **Verified**: Audit ukuran `AGENTS.md`, validasi YAML frontmatter skills, cek internal links, cek DAG 55 tiket & rasio effort (85,5% LOW+MEDIUM), cek anti-donasi copy.
-  - **Notes/Gotchas**: Backend & Web ditetapkan Full-Rust (`Axum + SQLx + Askama + HTMX + Tailwind + utoipa`) untuk performa maksimal; Android tetap Kotlin Compose. Semua PDF telah ditranskripsi penuh ke Markdown.
+  - **Verified**: Audit ukuran `AGENTS.md`, validasi YAML frontmatter skills, cek internal links, cek DAG tiket & rasio effort, cek anti-donasi copy.
+  - **Notes/Gotchas**: Backend & Web ditetapkan Full-Rust (`Axum + SQLx + Askama + HTMX + Tailwind + utoipa`); Android tetap Kotlin Compose.
   - **Next Suggested**: `T0.1` (Effort: `MEDIUM` — Gemini Helium `Medium`)

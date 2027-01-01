@@ -38,14 +38,16 @@
 | ID | Fitur | Kriteria Penerimaan Kunci |
 | :--- | :--- | :--- |
 | **F1** | Login Google | Verifikasi ID token Google di server; akun dibuat otomatis saat login pertama dengan peran default `customer`. |
-| **F2** | Katalog Produk | Tampil isi paket (3 botol × 1,5 L), harga Rp30.000, jumlah paket tersalurkan; publik tanpa login. |
-| **F3** | Pemesanan | Minimal 1 paket; pilih RS atau *"di mana saja dibutuhkan"* (`hospital_id = NULL`); total dihitung di server; opsi `is_anonymous` & `recipient_message` (dimoderasi sebelum diteruskan); header `Idempotency-Key`. |
-| **F4** | Pembayaran QRIS | Sistem QRIS sendiri di balik trait `PaymentGateway`; kedaluwarsa 15 menit; kode unik Rp1–999 (unik di antara `PENDING` + cooldown 24j); webhook HMAC-SHA256 & idempoten; job rekonsiliasi 10 menit. |
+| **F2** | Katalog & Cerita Pembuka | Layar cerita pembuka tanpa login, etalase multi-paket (isi, harga, stok harian, paket tersalurkan). |
+| **F3** | Pemesanan Multi-Paket | Minimal 1 paket; dukung pilih >1 jenis paket sekaligus (`order_items`); pilih RS atau *"di mana saja dibutuhkan"* (`hospital_id = NULL`); total & snapshot modal HPP dihitung di server; opsi `is_anonymous` & `recipient_message` (dimoderasi); header `Idempotency-Key`. |
+| **F4** | Pembayaran QRIS | Sistem QRIS sendiri di balik trait `PaymentGateway`; kedaluwarsa 15 menit; kode unik Rp1–999 (unik di antara `PENDING` + cooldown 24j); webhook HMAC-SHA256 & idempoten; pencatatan biaya MDR; job rekonsiliasi 10 menit. |
 | **F5** | Riwayat & Pelacakan | Linimasa status pesanan (`Dibayar → Dijadwalkan → Diserahkan`), nota transaksi, dan foto bukti serah (presigned URL privat). |
-| **F6** | Pengantaran & Alokasi | Penjadwalan FIFO oleh Manajer; total alokasi aktif ≤ `orders.qty` (`SELECT ... FOR UPDATE`); total paket per RS/hari ≤ `hospitals.daily_quota`. |
+| **F6** | Pengantaran & Alokasi | Penjadwalan FIFO & papan Kanban 4 kolom (`Dibayar`, `Dijadwalkan`, `Diantar`, `Perlu verifikasi`); total alokasi aktif ≤ `orders.qty` (`SELECT ... FOR UPDATE`); total paket per RS/hari ≤ `hospitals.daily_quota`. |
 | **F7** | Bukti Serah | Foto langsung kamera (bukan galeri, ≤ 500 KB, EXIF dihapus, banner *"tanpa wajah pasien"*), waktu, `delivered_qty`, nama petugas bangsal; sinkronisasi offline `client_uuid`. |
-| **F8** | Dashboard Manager & Admin | Operasional harian 7 menu Manajer + CRUD master data, refund (ajukan → setujui), biaya, audit log, dan ekspor CSV Admin. |
+| **F8** | Dashboard Manager & Admin | Operasional harian Manajer + Admin (master data, produk & stok harian, pengguna & 2FA, refund, biaya, audit log, ekspor CSV). |
 | **F9** | Rekap Publik | Total paket terjual dan paket tersalurkan di beranda tanpa login. |
+| **F10** | Permintaan Khusus & Penawaran | Nasabah mengirim permintaan kebutuhan khusus (barang, jumlah, RS/bangsal, tanggal) → Admin cek stok & kirim penawaran (*harga paket + biaya antar + berlaku sampai*) → Nasabah setuju → sistem otomatis membuat `orders` dan lanjut ke pembayaran QRIS. |
+| **F11** | Keuangan, History Transaksi, Modal & Margin | Laporan Laba Rugi (P&L) & Arus Kas integer `Rupiah(i64)`, ledger *append-only* `financial_transactions` (History Transaksi & saldo kas berjalan), pencatatan Modal Usaha (`CAPITAL_IN`/`CAPITAL_OUT`), snapshot HPP (`unit_cost_price`) per pesanan, analisis Gross/Net Margin & *Unit Economics* per paket, serta ekspor `transactions.csv` & `pnl.csv`. |
 
 ## 5. Matriks Peran & Hak Akses (5 Peran)
 

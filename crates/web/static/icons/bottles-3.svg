@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 176" fill="none" aria-hidden="true">
+  <!-- Left Bottle -->
+  <g transform="translate(8, 30)">
+    <rect x="20" y="0" width="18" height="10" rx="3" fill="#FFC93C"/>
+    <path d="M22 10 H36 V18 C36 24 52 29 52 44 V126 C52 135 45 140 36 140 H22 C13 140 6 135 6 126 V44 C6 29 22 24 22 18 Z" fill="#CFF4FA"/>
+    <path d="M6 68 Q18 62 29 68 T52 68 V96 H6 Z" fill="#7FE3F0"/>
+    <path d="M6 65 H52 V76 Q38 86 27 77 Q16 68 6 76 Z" fill="#0B63CE"/>
+    <rect x="13" y="42" width="4.5" height="84" rx="2.25" fill="#FFFFFF" fill-opacity="0.58"/>
+  </g>
+  <!-- Center Taller Bottle -->
+  <g transform="translate(72, 4)">
+    <rect x="27" y="0" width="22" height="12" rx="3.5" fill="#FFC93C"/>
+    <path d="M30 12 H46 V22 C46 29 66 36 66 54 V152 C66 162 58 168 48 168 H28 C18 168 10 162 10 152 V54 C10 36 30 29 30 22 Z" fill="#CFF4FA"/>
+    <path d="M10 80 Q24 72 38 80 T66 80 V114 H10 Z" fill="#7FE3F0"/>
+    <path d="M10 75 H66 V90 Q49 102 35 90 Q22 79 10 89 Z" fill="#0B63CE"/>
+    <rect x="18" y="52" width="5.5" height="100" rx="2.75" fill="#FFFFFF" fill-opacity="0.58"/>
+  </g>
+  <!-- Right Bottle -->
+  <g transform="translate(154, 30)">
+    <rect x="20" y="0" width="18" height="10" rx="3" fill="#FFC93C"/>
+    <path d="M22 10 H36 V18 C36 24 52 29 52 44 V126 C52 135 45 140 36 140 H22 C13 140 6 135 6 126 V44 C6 29 22 24 22 18 Z" fill="#CFF4FA"/>
+    <path d="M6 68 Q18 62 29 68 T52 68 V96 H6 Z" fill="#7FE3F0"/>
+    <path d="M6 65 H52 V76 Q38 86 27 77 Q16 68 6 76 Z" fill="#0B63CE"/>
+    <rect x="13" y="42" width="4.5" height="84" rx="2.25" fill="#FFFFFF" fill-opacity="0.58"/>
+  </g>
+</svg>

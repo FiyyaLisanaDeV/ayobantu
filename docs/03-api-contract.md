@@ -109,19 +109,24 @@
 | `CRUD` | `/admin/wards` | Admin | List, create, update bangsal per RS. |
 | `CRUD` | `/admin/slides` | Admin | List, create, update urutan & gambar `story_slides`. |
 | `CRUD` | `/admin/users` | Admin | List, ubah peran (`customer`/`courier`/`manager`/`admin`), tetapkan `user_hospitals`, nonaktifkan akun. |
-| `GET/POST` | `/admin/refunds`, `/admin/refunds/{id}/approve` | Admin | Setujui refund + unggah bukti transfer manual (`transfer_proof`), ubah order → `REFUNDED` jika penuh. |
-| `CRUD` | `/admin/expenses` | Admin | Catat biaya usaha per program + unggah struk (S3 privat). |
+| `GET/POST` | `/admin/refunds`, `/admin/refunds/{id}/approve` | Admin | Setujui refund + unggah bukti transfer manual (`transfer_proof`), ubah order → `REFUNDED` jika penuh & catat `REFUND_OUT` di ledger. |
+| `CRUD` | `/admin/expenses` | Admin | Catat biaya usaha per program + unggah struk (S3 privat) & catat `EXPENSE_OUT` di ledger. |
 | `GET` | `/admin/audit-logs` | Admin | Filter by `entity`, `action`, `actor_id`, rentang tanggal (cursor pagination). |
-| `GET` | `/admin/reports/{orders,distributions,finance}.csv` | Admin | Streaming ekspor CSV (tanggal ditampilkan dalam WITA). |
+| `POST/GET` | `/custom-requests`, `/custom-requests/{id}/approve` | Nasabah | Kirim permintaan khusus (`NEW`), lihat daftar penawaran, dan setujui penawaran (`APPROVED` → otomatis buat `orders` `PENDING`). |
+| `GET/POST` | `/admin/custom-requests`, `/admin/custom-requests/{id}/{quote,reject}` | Manager+ | Kelola permintaan khusus (split-view): kirim penawaran (`quoted_package_price`, `quoted_delivery_fee`, `quoted_cost_price`, `quote_expires_at`) atau tolak dengan alasan. |
+| `GET` | `/admin/finance/summary` | Admin | Query `?from=YYYY-MM-DD&to=YYYY-MM-DD&program_id=`. Laporan Laba Rugi (P&L), Gross/Net Margin, *Unit Economics* per paket, dan Saldo Kas / Modal Kerja (semua integer `Rupiah(i64)`). |
+| `GET` | `/admin/finance/transactions` | Admin | History Transaksi *append-only* (`financial_transactions`) dengan filter `direction`, `tx_type`, tanggal WITA, pencarian `q`, dan cursor pagination. |
+| `POST` | `/admin/finance/capital` | Admin | Catat suntikan modal (`CAPITAL_IN`) atau penarikan modal (`CAPITAL_OUT`) + bukti transfer S3 privat + `audit_logs`. |
+| `GET` | `/admin/reports/{orders,distributions,finance,transactions,pnl}.csv` | Admin | Streaming ekspor CSV (tanggal ditampilkan dalam WITA, nominal integer Rupiah). |
 
 ## 3. Rute Web SSR & HTMX Partials (`crates/web`)
 
 | Area | Rute SSR Utama | Partial HTMX Kunci |
 | :--- | :--- | :--- |
-| **Web Publik** | `/`, `/program/{slug}`, `/privasi`, `/syarat`, `/hapus-akun` | `/partials/home-stats` |
-| **Web Nasabah** | `/login`, `/bayar/{code}`, `/pesanan`, `/pesanan/{code}` | `GET /bayar/{code}/status` (`every 5s`, stop dengan HTTP `286` saat final) |
-| **Dashboard Manager** | `/manager` (Hari Ini), `/manager/antrean`, `/manager/jadwal`, `/manager/petugas`, `/manager/verifikasi`, `/manager/kendala`, `/manager/laporan` | `GET /manager/partials/live-status` (`every 30s`), `POST /manager/verifikasi/{id}/approve`, `POST /manager/verifikasi/{id}/reject` |
-| **Dashboard Admin** | `/admin/programs`, `/admin/packages`, `/admin/hospitals`, `/admin/wards`, `/admin/slides`, `/admin/users`, `/admin/refunds`, `/admin/expenses`, `/admin/audit-logs` | Form modal CRUD & pencarian tabel HTMX |
+| **Web Publik** | `/`, `/cerita`, `/program/{slug}`, `/privasi`, `/syarat`, `/hapus-akun` | `/partials/home-stats` |
+| **Web Nasabah** | `/login`, `/bayar/{code}`, `/pesanan`, `/pesanan/{code}`, `/permintaan-khusus` | `GET /bayar/{code}/status` (`every 5s`, stop dengan HTTP `286` saat final) |
+| **Dashboard Manager** | `/manager` (Ringkasan), `/manager/pengantaran` (Kanban 4 kolom), `/manager/antrean`, `/manager/jadwal`, `/manager/petugas`, `/manager/verifikasi`, `/manager/kendala`, `/manager/laporan` | `GET /manager/partials/live-status` (`every 30s`), `POST /manager/verifikasi/{id}/approve`, `POST /manager/verifikasi/{id}/reject` |
+| **Dashboard Admin** | `/admin/programs`, `/admin/packages`, `/admin/hospitals`, `/admin/wards`, `/admin/slides`, `/admin/users`, `/admin/custom-requests`, `/admin/refunds`, `/admin/expenses`, `/admin/finance`, `/admin/finance/transactions`, `/admin/audit-logs` | Form modal `<dialog>` CRUD, split-view penawaran, kalkulator margin, & filter tabel HTMX |
 
 ## 4. Kontrak Integrasi Sistem QRIS Sendiri (`crates/payment`)
 

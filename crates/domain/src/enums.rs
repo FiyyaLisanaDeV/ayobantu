@@ -154,6 +154,59 @@ pub enum MessageModerationStatus {
     Rejected,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum CustomRequestStatus {
+    New,
+    Quoted,
+    Approved,
+    Rejected,
+    Expired,
+}
+
+impl CustomRequestStatus {
+    /// State machine resmi permintaan khusus (Board 6, 9, 11).
+    pub const fn can_transition_to(self, next: Self) -> bool {
+        matches!(
+            (self, next),
+            (Self::New, Self::Quoted | Self::Rejected)
+                | (
+                    Self::Quoted,
+                    Self::Approved | Self::Rejected | Self::Expired
+                )
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum TxDirection {
+    In,
+    Out,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum FinancialTxType {
+    RevenueOrder,
+    MdrFee,
+    RefundOut,
+    ExpenseOut,
+    CapitalIn,
+    CapitalOut,
+}
+
+impl FinancialTxType {
+    pub const fn direction(self) -> TxDirection {
+        match self {
+            Self::RevenueOrder | Self::CapitalIn => TxDirection::In,
+            Self::MdrFee | Self::RefundOut | Self::ExpenseOut | Self::CapitalOut => {
+                TxDirection::Out
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,5 +267,22 @@ mod tests {
         assert!(RefundStatus::Requested.can_transition_to(RefundStatus::Rejected));
         assert!(RefundStatus::Approved.can_transition_to(RefundStatus::Completed));
         assert!(!RefundStatus::Requested.can_transition_to(RefundStatus::Completed));
+    }
+
+    #[test]
+    fn custom_request_and_financial_tx_rules() {
+        assert!(CustomRequestStatus::New.can_transition_to(CustomRequestStatus::Quoted));
+        assert!(CustomRequestStatus::New.can_transition_to(CustomRequestStatus::Rejected));
+        assert!(CustomRequestStatus::Quoted.can_transition_to(CustomRequestStatus::Approved));
+        assert!(CustomRequestStatus::Quoted.can_transition_to(CustomRequestStatus::Expired));
+        assert!(!CustomRequestStatus::New.can_transition_to(CustomRequestStatus::Approved));
+        assert!(!CustomRequestStatus::Expired.can_transition_to(CustomRequestStatus::Approved));
+
+        assert_eq!(FinancialTxType::RevenueOrder.direction(), TxDirection::In);
+        assert_eq!(FinancialTxType::CapitalIn.direction(), TxDirection::In);
+        assert_eq!(FinancialTxType::MdrFee.direction(), TxDirection::Out);
+        assert_eq!(FinancialTxType::RefundOut.direction(), TxDirection::Out);
+        assert_eq!(FinancialTxType::ExpenseOut.direction(), TxDirection::Out);
+        assert_eq!(FinancialTxType::CapitalOut.direction(), TxDirection::Out);
     }
 }

@@ -6,8 +6,8 @@ pub mod money;
 pub mod time;
 
 pub use enums::{
-    DistributionStatus, MessageModerationStatus, OrderStatus, PaymentMethod, PaymentStatus,
-    ProgramStatus, ProofStatus, RefundStatus, UserRole,
+    CustomRequestStatus, DistributionStatus, FinancialTxType, MessageModerationStatus, OrderStatus,
+    PaymentMethod, PaymentStatus, ProgramStatus, ProofStatus, RefundStatus, TxDirection, UserRole,
 };
 pub use error::{ApiErrorCode, ApiErrorResponse};
 pub use money::Rupiah;
