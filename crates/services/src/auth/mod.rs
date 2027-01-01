@@ -75,6 +75,18 @@ impl From<UserRecord> for AuthenticatedUser {
     }
 }
 
+/// Full profile summary returned by `GET /api/v1/me`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserProfile {
+    pub id: Uuid,
+    pub email: String,
+    pub name: String,
+    pub phone: Option<String>,
+    pub role: UserRole,
+    pub totp_enabled: bool,
+    pub hospital_ids: Vec<Uuid>,
+}
+
 /// Result of `POST /api/v1/auth/google`.
 #[derive(Debug, Clone)]
 pub struct GoogleLoginOutput {
@@ -82,9 +94,11 @@ pub struct GoogleLoginOutput {
     pub user: AuthenticatedUser,
 }
 
-/// Persistence port for user upsert & device tokens (implemented by `UserRepo` and test fakes).
+/// Persistence port for user management, hospital scoping & device tokens (implemented by `UserRepo` and test fakes).
 #[async_trait]
 pub trait UserStore: Send + Sync {
+    async fn find_by_id(&self, user_id: Uuid) -> Result<Option<UserRecord>, AuthError>;
+
     async fn upsert_from_google(
         &self,
         google_sub: &str,
@@ -98,10 +112,20 @@ pub trait UserStore: Send + Sync {
         token: &str,
         platform: &str,
     ) -> Result<(), AuthError>;
+
+    async fn list_hospital_ids(&self, user_id: Uuid) -> Result<Vec<Uuid>, AuthError>;
+
+    async fn delete_device_tokens_for_user(&self, user_id: Uuid) -> Result<(), AuthError>;
+
+    async fn soft_delete_and_anonymize(&self, user_id: Uuid) -> Result<bool, AuthError>;
 }
 
 #[async_trait]
 impl UserStore for UserRepo {
+    async fn find_by_id(&self, user_id: Uuid) -> Result<Option<UserRecord>, AuthError> {
+        Ok(self.find_by_id(user_id).await?)
+    }
+
     async fn upsert_from_google(
         &self,
         google_sub: &str,
@@ -118,6 +142,18 @@ impl UserStore for UserRepo {
         platform: &str,
     ) -> Result<(), AuthError> {
         Ok(self.upsert_device_token(user_id, token, platform).await?)
+    }
+
+    async fn list_hospital_ids(&self, user_id: Uuid) -> Result<Vec<Uuid>, AuthError> {
+        Ok(self.list_hospital_ids(user_id).await?)
+    }
+
+    async fn delete_device_tokens_for_user(&self, user_id: Uuid) -> Result<(), AuthError> {
+        Ok(self.delete_device_tokens_for_user(user_id).await?)
+    }
+
+    async fn soft_delete_and_anonymize(&self, user_id: Uuid) -> Result<bool, AuthError> {
+        Ok(self.soft_delete_and_anonymize(user_id).await?)
     }
 }
 
@@ -218,6 +254,69 @@ impl AuthService {
             .ok_or(AuthError::Unauthenticated)
     }
 
+    /// Loads an active, non-deleted user record or returns `Unauthenticated` / `AccountInactive`.
+    pub async fn find_active_user(&self, user_id: Uuid) -> Result<UserRecord, AuthError> {
+        let user = self
+            .users
+            .find_by_id(user_id)
+            .await?
+            .ok_or(AuthError::Unauthenticated)?;
+        if user.deleted_at.is_some() {
+            return Err(AuthError::Unauthenticated);
+        }
+        if !user.is_active {
+            return Err(AuthError::AccountInactive);
+        }
+        Ok(user)
+    }
+
+    /// Returns the hospital IDs assigned to a user in `user_hospitals`.
+    pub async fn list_hospital_ids(&self, user_id: Uuid) -> Result<Vec<Uuid>, AuthError> {
+        self.users.list_hospital_ids(user_id).await
+    }
+
+    /// Returns the full profile for `GET /api/v1/me` including assigned `hospital_ids`.
+    pub async fn get_profile(&self, user_id: Uuid) -> Result<UserProfile, AuthError> {
+        let user = self.find_active_user(user_id).await?;
+        let role = user.parsed_role();
+        let hospital_ids = match role {
+            UserRole::Manager | UserRole::Courier => self.users.list_hospital_ids(user_id).await?,
+            UserRole::Customer | UserRole::Admin => Vec::new(),
+        };
+        Ok(UserProfile {
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            phone: user.phone,
+            role,
+            totp_enabled: user.totp_enabled_at.is_some(),
+            hospital_ids,
+        })
+    }
+
+    /// Revokes the active bearer token and removes the user's registered FCM `device_tokens`.
+    pub async fn logout_bearer(&self, raw_token: &str, user_id: Uuid) -> Result<(), AuthError> {
+        let trimmed = raw_token.trim();
+        if !trimmed.is_empty() {
+            let token_hash = hash_token(trimmed);
+            self.store.delete_api_token(&token_hash).await?;
+        }
+        self.users.delete_device_tokens_for_user(user_id).await?;
+        Ok(())
+    }
+
+    /// Soft-deletes the account, anonymizes PII (UU PDP & Play Store), clears `device_tokens`,
+    /// and revokes the active bearer token. Financial history remains intact anonymously.
+    pub async fn delete_account(&self, raw_token: &str, user_id: Uuid) -> Result<(), AuthError> {
+        self.users.soft_delete_and_anonymize(user_id).await?;
+        let trimmed = raw_token.trim();
+        if !trimmed.is_empty() {
+            let token_hash = hash_token(trimmed);
+            self.store.delete_api_token(&token_hash).await?;
+        }
+        Ok(())
+    }
+
     /// Creates a Redis-backed Web SSR session with a dedicated 256-bit CSRF token.
     pub async fn create_web_session(
         &self,
@@ -294,10 +393,19 @@ mod tests {
     struct FakeUserStore {
         users: RwLock<HashMap<String, UserRecord>>,
         devices: RwLock<Vec<(Uuid, String, String)>>,
+        hospitals: RwLock<HashMap<Uuid, Vec<Uuid>>>,
     }
 
     #[async_trait]
     impl UserStore for FakeUserStore {
+        async fn find_by_id(&self, user_id: Uuid) -> Result<Option<UserRecord>, AuthError> {
+            let map = self.users.read().await;
+            Ok(map
+                .values()
+                .find(|u| u.id == user_id && u.deleted_at.is_none())
+                .cloned())
+        }
+
         async fn upsert_from_google(
             &self,
             google_sub: &str,
@@ -340,6 +448,51 @@ mod tests {
                 .await
                 .push((user_id, token.to_string(), platform.to_string()));
             Ok(())
+        }
+
+        async fn list_hospital_ids(&self, user_id: Uuid) -> Result<Vec<Uuid>, AuthError> {
+            Ok(self
+                .hospitals
+                .read()
+                .await
+                .get(&user_id)
+                .cloned()
+                .unwrap_or_default())
+        }
+
+        async fn delete_device_tokens_for_user(&self, user_id: Uuid) -> Result<(), AuthError> {
+            self.devices
+                .write()
+                .await
+                .retain(|(uid, _, _)| *uid != user_id);
+            Ok(())
+        }
+
+        async fn soft_delete_and_anonymize(&self, user_id: Uuid) -> Result<bool, AuthError> {
+            let mut map = self.users.write().await;
+            let mut found = false;
+            for u in map.values_mut() {
+                if u.id == user_id && u.deleted_at.is_none() {
+                    u.google_sub = None;
+                    u.email = format!("deleted-{user_id}@anonymized.invalid");
+                    u.name = "Akun Dihapus".to_string();
+                    u.phone = None;
+                    u.totp_enabled_at = None;
+                    u.is_active = false;
+                    u.deleted_at = Some(Utc::now());
+                    u.updated_at = Utc::now();
+                    found = true;
+                }
+            }
+            drop(map);
+            if found {
+                self.devices
+                    .write()
+                    .await
+                    .retain(|(uid, _, _)| *uid != user_id);
+                self.hospitals.write().await.remove(&user_id);
+            }
+            Ok(found)
         }
     }
 

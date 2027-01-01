@@ -5,14 +5,14 @@
 
 ## Ringkasan Progres Keseluruhan
 
-- **Fase Saat Ini**: **Sprint 1 — Berjalan (`T1.1` selesai)**
-- **Progres Total**: `7 / 60` tiket selesai (**11,7%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T1.2`** (*RBAC Axum Extractors, Scoping `user_hospitals`, Logout & Hapus Akun `/me`* · Effort: **`MEDIUM`**)
+- **Fase Saat Ini**: **Sprint 1 — Berjalan (`T1.2` selesai)**
+- **Progres Total**: `8 / 60` tiket selesai (**13,3%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T1.3`** (*2FA TOTP Wajib untuk Manager/Admin & Append-Only `audit_logs` Writer* · Effort: **`HIGH`** — Gemini Neon `Medium`)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
 | **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 6 | 6 | 100% |
-| **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 1 | 9 | 11% |
+| **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 2 | 9 | 22% |
 | **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 0 | 10 | 0% |
 | **Sprint 3** | Distribusi FIFO, Kanban 4 Kolom, API Petugas & Dashboard Manager | 0 | 10 | 0% |
 | **Sprint 4** | Android Kotlin Compose (Nasabah + Petugas Offline + Permintaan Khusus) & FCM | 0 | 10 | 0% |
@@ -48,7 +48,7 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 
 ### Sprint 1
 - [x] `T1.1` · `DONE` · `MEDIUM` — Modul `auth` (Google JWKS, API Bearer Token, Web Session & CSRF)
-- [ ] `T1.2` · `TODO` · `MEDIUM` — RBAC Axum Extractors, Scoping `user_hospitals`, Logout & `/me`
+- [x] `T1.2` · `DONE` · `MEDIUM` — RBAC Axum Extractors, Scoping `user_hospitals`, Logout & `/me`
 - [ ] `T1.3` · `TODO` · `HIGH` — 2FA TOTP Wajib Manager/Admin & Append-Only `audit_logs` Writer
 - [ ] `T1.4` · `TODO` · `MEDIUM` — *Golden Pattern CRUD* (`hospitals` & `wards`)
 - [ ] `T1.5` · `TODO` · `LOW` — CRUD `programs` & `packages`
@@ -115,6 +115,12 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ---
 
 ## Handoff Log (Terbaru di Atas)
+
+- **[2027-01-01] T1.2 (DONE · Effort: MEDIUM)**
+  - **Files**: `crates/db/src/users.rs`, `crates/services/src/{lib.rs,auth/mod.rs}`, `crates/api/src/{lib,rbac,auth}.rs`, `crates/web/src/csrf.rs`, `docs/PROGRESS.md`
+  - **Verified**: `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` (26/26 passed, exit 0)
+  - **Notes/Gotchas**: `AuthUser` memvalidasi token bearer + status aktif/non-deleted di DB; `RequireManager` memuat `scoped_hospital_ids` dari `user_hospitals` (+ `can_access_hospital`); `DELETE /api/v1/me` menganonimkan PII & menjaga FK riwayat finansial. Enforcement `TotpRequired` pada `RequireManager`/`RequireAdmin` sengaja disiapkan untuk `T1.3`.
+  - **Next Suggested**: `T1.3` (Effort: `HIGH` — Gemini Neon `Medium`)
 
 - **[2027-01-01] T1.1 (DONE · Effort: MEDIUM)**
   - **Files**: `Cargo.toml`, `Cargo.lock`, `crates/db/src/users.rs`, `crates/services/src/auth/{mod,config,google,store}.rs`, `crates/api/src/{lib,error,auth}.rs`, `crates/web/src/{lib,csrf}.rs`, `crates/server/src/main.rs`

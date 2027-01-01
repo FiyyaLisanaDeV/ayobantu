@@ -5,5 +5,6 @@ pub mod auth;
 pub use auth::{
     ApiTokenSession, AuthConfig, AuthError, AuthService, AuthStore, AuthenticatedUser,
     GoogleClaims, GoogleLoginOutput, GoogleTokenVerifier, InMemoryAuthStore, JwksGoogleVerifier,
-    MockGoogleVerifier, RedisAuthStore, UserStore, WEB_SESSION_COOKIE_NAME, WebSession,
+    MockGoogleVerifier, RedisAuthStore, UserProfile, UserStore, WEB_SESSION_COOKIE_NAME,
+    WebSession,
 };

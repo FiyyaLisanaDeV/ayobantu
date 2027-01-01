@@ -111,4 +111,89 @@ impl UserRepo {
         .await?;
         Ok(())
     }
+
+    /// Returns the hospital IDs assigned to a user in `user_hospitals`.
+    pub async fn list_hospital_ids(&self, user_id: Uuid) -> Result<Vec<Uuid>, DbError> {
+        let rows = sqlx::query_scalar::<_, Uuid>(
+            r#"
+            SELECT hospital_id
+            FROM user_hospitals
+            WHERE user_id = $1
+            ORDER BY hospital_id ASC
+            "#,
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
+    }
+
+    /// Deletes all FCM device tokens associated with a user (used on logout).
+    pub async fn delete_device_tokens_for_user(&self, user_id: Uuid) -> Result<(), DbError> {
+        sqlx::query(
+            r#"
+            DELETE FROM device_tokens
+            WHERE user_id = $1
+            "#,
+        )
+        .bind(user_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Soft-deletes a user account and anonymizes PII in compliance with UU PDP & Play Store policy.
+    /// Financial history (`orders`, `payments`, `refunds`) retains the opaque `user_id` FK anonymously.
+    pub async fn soft_delete_and_anonymize(&self, user_id: Uuid) -> Result<bool, DbError> {
+        let anonymized_email = format!("deleted-{user_id}@anonymized.invalid");
+        let mut tx = self.pool.begin().await?;
+
+        let result = sqlx::query(
+            r#"
+            UPDATE users
+            SET google_sub = NULL,
+                email = $2,
+                name = 'Akun Dihapus',
+                phone = NULL,
+                totp_secret_encrypted = NULL,
+                totp_enabled_at = NULL,
+                is_active = FALSE,
+                deleted_at = NOW(),
+                updated_at = NOW()
+            WHERE id = $1 AND deleted_at IS NULL
+            "#,
+        )
+        .bind(user_id)
+        .bind(&anonymized_email)
+        .execute(&mut *tx)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            tx.rollback().await?;
+            return Ok(false);
+        }
+
+        sqlx::query(
+            r#"
+            DELETE FROM device_tokens
+            WHERE user_id = $1
+            "#,
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+
+        sqlx::query(
+            r#"
+            DELETE FROM user_hospitals
+            WHERE user_id = $1
+            "#,
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+        Ok(true)
+    }
 }

@@ -2,15 +2,16 @@
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
 use ayobantu_domain::{ApiErrorCode, ApiErrorResponse, UserRole};
-use ayobantu_services::AuthenticatedUser;
+use ayobantu_services::{AuthenticatedUser, UserProfile};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::ApiState;
 use crate::error::ApiError;
+use crate::rbac::AuthUser;
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct GoogleLoginRequest {
@@ -91,6 +92,94 @@ pub async fn google_login(
     }))
 }
 
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct MeResponse {
+    pub id: Uuid,
+    pub email: String,
+    pub name: String,
+    pub phone: Option<String>,
+    pub role: UserRole,
+    pub totp_enabled: bool,
+    pub hospital_ids: Vec<Uuid>,
+}
+
+impl From<UserProfile> for MeResponse {
+    fn from(p: UserProfile) -> Self {
+        Self {
+            id: p.id,
+            email: p.email,
+            name: p.name,
+            phone: p.phone,
+            role: p.role,
+            totp_enabled: p.totp_enabled,
+            hospital_ids: p.hospital_ids,
+        }
+    }
+}
+
+/// Mengambil profil pengguna aktif, peran, status 2FA, dan cakupan rumah sakit.
+#[utoipa::path(
+    get,
+    path = "/api/v1/me",
+    tag = "Auth",
+    security(("bearer_auth" = [])),
+    responses(
+        (status = 200, description = "Profil pengguna aktif", body = MeResponse),
+        (status = 401, description = "Belum terautentikasi", body = ApiErrorResponse),
+        (status = 403, description = "Akun tidak aktif", body = ApiErrorResponse)
+    )
+)]
+pub async fn get_me(
+    State(state): State<ApiState>,
+    auth: AuthUser,
+) -> Result<Json<MeResponse>, ApiError> {
+    let profile = state.auth.get_profile(auth.user_id).await?;
+    Ok(Json(profile.into()))
+}
+
+/// Mencabut token bearer aktif dan menghapus token perangkat FCM terkait.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/logout",
+    tag = "Auth",
+    security(("bearer_auth" = [])),
+    responses(
+        (status = 204, description = "Berhasil keluar"),
+        (status = 401, description = "Belum terautentikasi", body = ApiErrorResponse)
+    )
+)]
+pub async fn logout(State(state): State<ApiState>, auth: AuthUser) -> Result<StatusCode, ApiError> {
+    state
+        .auth
+        .logout_bearer(&auth.raw_token, auth.user_id)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Menghapus (soft-delete) dan menganonimkan data pribadi akun sesuai UU PDP & syarat Play Store.
+/// Riwayat transaksi finansial tetap disimpan secara anonim.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/me",
+    tag = "Auth",
+    security(("bearer_auth" = [])),
+    responses(
+        (status = 204, description = "Akun berhasil dihapus dan dianonimkan"),
+        (status = 401, description = "Belum terautentikasi", body = ApiErrorResponse),
+        (status = 403, description = "Akun tidak aktif", body = ApiErrorResponse)
+    )
+)]
+pub async fn delete_me(
+    State(state): State<ApiState>,
+    auth: AuthUser,
+) -> Result<StatusCode, ApiError> {
+    state
+        .auth
+        .delete_account(&auth.raw_token, auth.user_id)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 fn extract_client_key(headers: &HeaderMap) -> String {
     if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok())
         && let Some(first) = xff
@@ -133,6 +222,14 @@ mod tests {
 
     #[async_trait]
     impl UserStore for TestUserStore {
+        async fn find_by_id(&self, user_id: Uuid) -> Result<Option<UserRecord>, AuthError> {
+            let map = self.users.read().await;
+            Ok(map
+                .values()
+                .find(|u| u.id == user_id && u.deleted_at.is_none())
+                .cloned())
+        }
+
         async fn upsert_from_google(
             &self,
             google_sub: &str,
@@ -166,6 +263,31 @@ mod tests {
             _platform: &str,
         ) -> Result<(), AuthError> {
             Ok(())
+        }
+
+        async fn list_hospital_ids(&self, _user_id: Uuid) -> Result<Vec<Uuid>, AuthError> {
+            Ok(Vec::new())
+        }
+
+        async fn delete_device_tokens_for_user(&self, _user_id: Uuid) -> Result<(), AuthError> {
+            Ok(())
+        }
+
+        async fn soft_delete_and_anonymize(&self, user_id: Uuid) -> Result<bool, AuthError> {
+            let mut map = self.users.write().await;
+            let mut found = false;
+            for u in map.values_mut() {
+                if u.id == user_id && u.deleted_at.is_none() {
+                    u.google_sub = None;
+                    u.email = format!("deleted-{user_id}@anonymized.invalid");
+                    u.name = "Akun Dihapus".to_string();
+                    u.phone = None;
+                    u.is_active = false;
+                    u.deleted_at = Some(Utc::now());
+                    found = true;
+                }
+            }
+            Ok(found)
         }
     }
 

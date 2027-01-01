@@ -90,6 +90,9 @@ mod tests {
 
     #[async_trait]
     impl UserStore for DummyUserStore {
+        async fn find_by_id(&self, _u: Uuid) -> Result<Option<UserRecord>, AuthError> {
+            Ok(None)
+        }
         async fn upsert_from_google(
             &self,
             _s: &str,
@@ -100,6 +103,15 @@ mod tests {
         }
         async fn upsert_device_token(&self, _u: Uuid, _t: &str, _p: &str) -> Result<(), AuthError> {
             Ok(())
+        }
+        async fn list_hospital_ids(&self, _u: Uuid) -> Result<Vec<Uuid>, AuthError> {
+            Ok(Vec::new())
+        }
+        async fn delete_device_tokens_for_user(&self, _u: Uuid) -> Result<(), AuthError> {
+            Ok(())
+        }
+        async fn soft_delete_and_anonymize(&self, _u: Uuid) -> Result<bool, AuthError> {
+            Ok(false)
         }
     }
 
