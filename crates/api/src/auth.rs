@@ -410,7 +410,10 @@ mod tests {
             Arc::new(InMemoryAuthStore::default()),
             Arc::new(MockGoogleVerifier),
         );
-        crate::api_router(ApiState { auth })
+        crate::api_router(ApiState {
+            auth,
+            hospitals: crate::hospitals::tests::noop_hospital_service(),
+        })
     }
 
     #[tokio::test]

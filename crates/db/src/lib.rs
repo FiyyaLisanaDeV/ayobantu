@@ -2,6 +2,8 @@
 
 pub mod audit;
 pub mod config;
+pub mod hospitals;
+pub mod pagination;
 pub mod pool;
 pub mod seed;
 pub mod users;
@@ -11,6 +13,11 @@ pub use config::{
     ConfigError, DEFAULT_DATABASE_MAX_CONNECTIONS, DEFAULT_REDIS_KEY_PREFIX, DbConfig, InfraConfig,
     RedisConfig,
 };
+pub use hospitals::{
+    CreateHospitalInput, CreateWardInput, HospitalRecord, HospitalRepo, UpdateHospitalInput,
+    UpdateWardInput, WardRecord, WardRepo,
+};
+pub use pagination::{Cursor, CursorPage, DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, clamp_limit};
 pub use pool::{
     DbError, DbPools, check_pg_health, check_redis_health, create_pg_pool_lazy, create_redis_pool,
     prefixed_key,

@@ -4,7 +4,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use ayobantu_domain::{ApiErrorCode, ApiErrorResponse};
-use ayobantu_services::AuthError;
+use ayobantu_services::{AuthError, HospitalServiceError};
 
 #[derive(Debug)]
 pub struct ApiError {
@@ -57,6 +57,19 @@ impl From<AuthError> for ApiError {
             | AuthError::Store(_) => Self::new(
                 ApiErrorCode::InternalError,
                 "Layanan autentikasi sedang sibuk. Silakan coba kembali.",
+            ),
+        }
+    }
+}
+
+impl From<HospitalServiceError> for ApiError {
+    fn from(err: HospitalServiceError) -> Self {
+        match err {
+            HospitalServiceError::Validation(msg) => Self::new(ApiErrorCode::ValidationError, msg),
+            HospitalServiceError::NotFound(msg) => Self::new(ApiErrorCode::NotFound, msg),
+            HospitalServiceError::Database(_) => Self::new(
+                ApiErrorCode::InternalError,
+                "Terjadi kesalahan saat memproses data rumah sakit atau bangsal.",
             ),
         }
     }

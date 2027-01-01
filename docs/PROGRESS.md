@@ -5,14 +5,14 @@
 
 ## Ringkasan Progres Keseluruhan
 
-- **Fase Saat Ini**: **Sprint 1 — Berjalan (`T1.3` selesai)**
-- **Progres Total**: `9 / 60` tiket selesai (**15,0%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T1.4`** (*Golden Pattern CRUD — `hospitals` & `wards`* · Effort: **`MEDIUM`** — Gemini Helium `Medium`)
+- **Fase Saat Ini**: **Sprint 1 — Berjalan (`T1.4` selesai)**
+- **Progres Total**: `10 / 60` tiket selesai (**16,7%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T1.5`** (*CRUD `programs` & `packages` · Replikasi Golden Pattern `T1.4`* · Effort: **`LOW`** — Gemini Helium `Low`)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
 | **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 6 | 6 | 100% |
-| **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 3 | 9 | 33% |
+| **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 4 | 9 | 44% |
 | **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 0 | 10 | 0% |
 | **Sprint 3** | Distribusi FIFO, Kanban 4 Kolom, API Petugas & Dashboard Manager | 0 | 10 | 0% |
 | **Sprint 4** | Android Kotlin Compose (Nasabah + Petugas Offline + Permintaan Khusus) & FCM | 0 | 10 | 0% |
@@ -27,7 +27,7 @@ Diisi otomatis ketika tiket *Golden Pattern* selesai dikerjakan:
 
 | Pola | Tiket Asal | Path File Acuan | Status |
 | :--- | :---: | :--- | :---: |
-| CRUD Rust (Repo SQLx + Service + Axum `utoipa` + `#[sqlx::test]`) | `T1.4` | *(belum dibuat)* | `PENDING` |
+| CRUD Rust (Repo SQLx + Service + Axum `utoipa` + Integration Test) | `T1.4` | `crates/db/src/{pagination,hospitals}.rs`, `crates/services/src/hospitals.rs`, `crates/api/src/hospitals.rs` | `DONE` |
 | Web SSR Publik (Askama Base Layout + Tailwind Board 11 + HTMX) | `T1.7` | *(belum dibuat)* | `PENDING` |
 | Dashboard Manager/Admin SSR (Sidebar `#08347F` + 2FA Guard + HTMX Table) | `T3.6` | *(belum dibuat)* | `PENDING` |
 | Android Screen + ViewModel + Hilt + Unit Test | `T4.4` | *(belum dibuat)* | `PENDING` |
@@ -50,7 +50,7 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 - [x] `T1.1` · `DONE` · `MEDIUM` — Modul `auth` (Google JWKS, API Bearer Token, Web Session & CSRF)
 - [x] `T1.2` · `DONE` · `MEDIUM` — RBAC Axum Extractors, Scoping `user_hospitals`, Logout & `/me`
 - [x] `T1.3` · `DONE` · `HIGH` — 2FA TOTP Wajib Manager/Admin & Append-Only `audit_logs` Writer
-- [ ] `T1.4` · `TODO` · `MEDIUM` — *Golden Pattern CRUD* (`hospitals` & `wards`)
+- [x] `T1.4` · `DONE` · `MEDIUM` — *Golden Pattern CRUD* (`hospitals` & `wards`)
 - [ ] `T1.5` · `TODO` · `LOW` — CRUD `programs` & `packages`
 - [ ] `T1.6` · `TODO` · `LOW` — CRUD `story_slides` + Publik `/home` & `/stats` + Export `openapi.yaml`
 - [ ] `T1.7` · `TODO` · `MEDIUM` — *Golden Pattern Web SSR* (Layout + Beranda `/`)
@@ -115,6 +115,12 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ---
 
 ## Handoff Log (Terbaru di Atas)
+
+- **[2027-01-01] T1.4 (DONE · Effort: MEDIUM)**
+  - **Files**: `crates/db/{Cargo.toml,src/{pagination,hospitals,lib}.rs}`, `crates/services/src/{hospitals,lib}.rs`, `crates/api/{Cargo.toml,src/{hospitals,error,lib,auth,rbac}.rs}`, `crates/server/src/main.rs`, `docs/PROGRESS.md`
+  - **Verified**: `cargo test -p ayobantu-api hospitals` (3/3 passed); `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` (43/43 passed, exit 0)
+  - **Notes/Gotchas**: Cursor pagination reusable `Cursor`/`CursorPage` (base64 URL-safe no-pad) di `crates/db/src/pagination.rs`; `HospitalRepo`/`WardRepo` mencatat `AuditLogRepo::record` transaksional pada create/update/soft-delete (`is_active = FALSE` agar aman FK); `ValidationError` mengembalikan HTTP `400`.
+  - **Next Suggested**: `T1.5` (Effort: `LOW` — Gemini Helium `Low`)
 
 - **[2027-01-01] T1.3 (DONE · Effort: HIGH)**
   - **Files**: `Cargo.toml`, `Cargo.lock`, `crates/db/src/{audit,users,pool,lib}.rs`, `crates/services/src/auth/{totp,config,mod}.rs`, `crates/api/src/{auth,rbac,error,lib}.rs`, `crates/web/src/{totp,csrf,lib}.rs`, `crates/server/src/main.rs`, `docs/PROGRESS.md`

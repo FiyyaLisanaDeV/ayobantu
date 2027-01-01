@@ -440,7 +440,10 @@ mod tests {
             store.clone(),
             Arc::new(MockGoogleVerifier),
         );
-        let state = ApiState { auth };
+        let state = ApiState {
+            auth,
+            hospitals: crate::hospitals::tests::noop_hospital_service(),
+        };
 
         let app = crate::api_router(state.clone()).merge(
             Router::new()

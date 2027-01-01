@@ -10,10 +10,10 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
 use ayobantu_api::{ApiState, api_router};
-use ayobantu_db::{DbPools, UserRepo, check_pg_health, check_redis_health};
+use ayobantu_db::{DbPools, HospitalRepo, UserRepo, WardRepo, check_pg_health, check_redis_health};
 use ayobantu_services::{
-    AuthConfig, AuthService, GoogleTokenVerifier, JwksGoogleVerifier, MockGoogleVerifier,
-    RedisAuthStore,
+    AuthConfig, AuthService, GoogleTokenVerifier, HospitalService, JwksGoogleVerifier,
+    MockGoogleVerifier, RedisAuthStore,
 };
 use ayobantu_web::{WebState, web_router};
 use serde::Serialize;
@@ -79,6 +79,10 @@ async fn main() -> Result<()> {
         Arc::new(RedisAuthStore::new(pools.clone())),
         google_verifier,
     );
+    let hospital_service = HospitalService::new(
+        Arc::new(HospitalRepo::new(pools.pg.clone())),
+        Arc::new(WardRepo::new(pools.pg.clone())),
+    );
 
     let state = AppState { pools };
     let health_routes = Router::new()
@@ -89,6 +93,7 @@ async fn main() -> Result<()> {
     let app = health_routes
         .merge(api_router(ApiState {
             auth: auth_service.clone(),
+            hospitals: hospital_service,
         }))
         .merge(web_router(WebState { auth: auth_service }))
         .layer(TraceLayer::new_for_http());
