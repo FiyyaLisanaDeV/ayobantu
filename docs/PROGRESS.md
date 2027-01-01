@@ -51,8 +51,8 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 - [x] `T1.2` · `DONE` · `MEDIUM` — RBAC Axum Extractors, Scoping `user_hospitals`, Logout & `/me`
 - [x] `T1.3` · `DONE` · `HIGH` — 2FA TOTP Wajib Manager/Admin & Append-Only `audit_logs` Writer
 - [x] `T1.4` · `DONE` · `MEDIUM` — *Golden Pattern CRUD* (`hospitals` & `wards`)
-- [ ] `T1.5` · `IN_PROGRESS` · `LOW` — CRUD `programs` & `packages`
-- [ ] `T1.6` · `IN_PROGRESS` · `LOW` — CRUD `story_slides` + Publik `/home` & `/stats` + Export `openapi.yaml`
+- [x] `T1.5` · `DONE` · `LOW` — CRUD `programs` & `packages`
+- [x] `T1.6` · `DONE` · `LOW` — CRUD `story_slides` + Publik `/home` & `/stats` + Export `openapi.yaml`
 - [ ] `T1.7` · `TODO` · `MEDIUM` — *Golden Pattern Web SSR* (Layout + Beranda `/`)
 - [ ] `T1.8` · `TODO` · `LOW` — Halaman Legal (`/privasi`, `/syarat`, `/hapus-akun`) & Modal Login Google
 - [ ] `T1.9` · `TODO` · `LOW` — Verifikasi & Audit Integrasi Sprint 1

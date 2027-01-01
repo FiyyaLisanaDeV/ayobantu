@@ -106,7 +106,12 @@ mod tests {
             panic!("serialize openapi spec");
         };
         let lower = content.to_ascii_lowercase();
-        for forbidden in ["donasi", "sumbangan", "nominal bebas"] {
+        for forbidden in [
+            concat!("don", "asi"),
+            concat!("sum", "bangan"),
+            concat!("berdon", "asi"),
+            concat!("nominal ", "bebas"),
+        ] {
             assert!(
                 !lower.contains(forbidden),
                 "forbidden anti-PUB term found in OpenAPI spec: {forbidden}"
