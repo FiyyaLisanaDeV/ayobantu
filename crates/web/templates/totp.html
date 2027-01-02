@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+
+{% block head %}
+<meta name="csrf-token" content="{{ csrf_token }}" />
+{% endblock %}
+
+{% block title %}Verifikasi 2FA TOTP · AyoBantu{% endblock %}
+
+{% block content %}
+<div class="ab-container-narrow">
+  <section class="card-mockup ab-stack">
+    <div>
+      <span class="ab-badge">Keamanan Akun · Manajer &amp; Admin</span>
+      <h1 class="ab-heading-md ab-mt-2">Keamanan 2FA TOTP</h1>
+      <p class="ab-text-muted ab-mt-1">
+        Akun Manajer dan Admin wajib menyelesaikan verifikasi 2FA TOTP sebelum mengakses dashboard operasional.
+      </p>
+    </div>
+
+    {% if let Some(msg) = error_message %}
+    <div role="alert" class="ab-alert ab-alert-error">
+      <strong>Verifikasi belum berhasil:</strong> {{ msg }}
+    </div>
+    {% endif %}
+
+    {% if verified %}
+    <div role="status" class="ab-alert ab-alert-success">
+      <p style="margin: 0; font-weight: 700;">Verifikasi 2FA TOTP berhasil.</p>
+      <p style="margin: 0.25rem 0 0;">Sesi Anda telah terverifikasi dan dapat mengakses dashboard operasional.</p>
+    </div>
+    {% else %}
+      {% if let Some(secret) = setup_secret %}
+      <div class="ab-code-box">
+        <p style="margin: 0; font-weight: 700;">Tambahkan ke Aplikasi Authenticator</p>
+        <p class="ab-text-muted ab-mt-1">Salin kunci rahasia berikut atau pindai URI otpauth di Google Authenticator / Authy:</p>
+        <p class="ab-mono-break" data-totp-secret>{{ secret }}</p>
+        {% if let Some(uri) = setup_uri %}
+        <p class="ab-mono-break ab-text-muted" data-totp-uri>{{ uri }}</p>
+        {% endif %}
+      </div>
+      {% else if !totp_enabled %}
+      <form
+        method="post"
+        action="/auth/2fa/setup"
+        hx-post="/auth/2fa/setup"
+        hx-headers='{"{{ csrf_header_name }}":"{{ csrf_token }}"}'
+        hx-target="body"
+        class="ab-form-stack"
+      >
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}" />
+        <button type="submit" class="btn-pill-navy btn-full">Buat Kunci 2FA TOTP</button>
+      </form>
+      {% endif %}
+
+      <form
+        method="post"
+        action="/auth/2fa/verify"
+        hx-post="/auth/2fa/verify"
+        hx-headers='{"{{ csrf_header_name }}":"{{ csrf_token }}"}'
+        hx-target="body"
+        class="ab-form-stack"
+      >
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}" />
+        <div>
+          <label for="totp-code" class="ab-label">Kode 6 Digit Authenticator</label>
+          <input
+            id="totp-code"
+            name="code"
+            type="text"
+            inputmode="numeric"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            autocomplete="one-time-code"
+            required
+            class="ab-input ab-input-otp"
+            placeholder="123456"
+          />
+        </div>
+        <button type="submit" class="btn-cta-yellow btn-full">Verifikasi 2FA</button>
+      </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

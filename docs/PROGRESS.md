@@ -5,14 +5,14 @@
 
 ## Ringkasan Progres Keseluruhan
 
-- **Fase Saat Ini**: **Sprint 1 & Sprint 2 — Berjalan (`T2.4` & `T2.5` selesai)**
-- **Progres Total**: `17 / 60` tiket selesai (**28,3%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T1.7`** (*Golden Pattern Web SSR* — Layout + Beranda `/` · Effort: **`MEDIUM`**), **`T2.6`** (Web SSR `/program/{slug}` · Effort: **`MEDIUM`**), atau **`T2.9`** (Suite Uji Konkurensi & Integritas Pembayaran · Effort: **`HIGH`**)
+- **Fase Saat Ini**: **Sprint 1 & Sprint 2 — Berjalan (`T1.7`, `T2.4` & `T2.5` selesai)**
+- **Progres Total**: `18 / 60` tiket selesai (**30,0%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T1.8`** (Halaman Legal `/privasi`, `/syarat`, `/hapus-akun` & `/login` · Effort: **`LOW`**), **`T2.6`** (Web SSR `/program/{slug}` · Effort: **`MEDIUM`**), atau **`T2.9`** (Suite Uji Konkurensi & Integritas Pembayaran · Effort: **`HIGH`**)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
 | **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 6 | 6 | 100% |
-| **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 6 | 9 | 67% |
+| **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 7 | 9 | 78% |
 | **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 5 | 10 | 50% |
 | **Sprint 3** | Distribusi FIFO, Kanban 4 Kolom, API Petugas & Dashboard Manager | 0 | 10 | 0% |
 | **Sprint 4** | Android Kotlin Compose (Nasabah + Petugas Offline + Permintaan Khusus) & FCM | 0 | 10 | 0% |
@@ -28,7 +28,7 @@ Diisi otomatis ketika tiket *Golden Pattern* selesai dikerjakan:
 | Pola | Tiket Asal | Path File Acuan | Status |
 | :--- | :---: | :--- | :---: |
 | CRUD Rust (Repo SQLx + Service + Axum `utoipa` + Integration Test) | `T1.4` | `crates/db/src/{pagination,hospitals}.rs`, `crates/services/src/hospitals.rs`, `crates/api/src/hospitals.rs` | `DONE` |
-| Web SSR Publik (Askama Base Layout + Tailwind Board 11 + HTMX) | `T1.7` | *(belum dibuat)* | `PENDING` |
+| Web SSR Publik (Askama Base Layout + Tailwind Board 11 + HTMX) | `T1.7` | `crates/web/templates/{base,home,totp}.html`, `crates/web/templates/partials/{header,wave_divider,bottles_3,toast}.html`, `crates/web/src/{home,static_assets,totp,lib}.rs`, `crates/web/static/app.css` | `DONE` |
 | Dashboard Manager/Admin SSR (Sidebar `#08347F` + 2FA Guard + HTMX Table) | `T3.6` | *(belum dibuat)* | `PENDING` |
 | Android Screen + ViewModel + Hilt + Unit Test | `T4.4` | *(belum dibuat)* | `PENDING` |
 
@@ -53,7 +53,7 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 - [x] `T1.4` · `DONE` · `MEDIUM` — *Golden Pattern CRUD* (`hospitals` & `wards`)
 - [x] `T1.5` · `DONE` · `LOW` — CRUD `programs` & `packages`
 - [x] `T1.6` · `DONE` · `LOW` — CRUD `story_slides` + Publik `/home` & `/stats` + Export `openapi.yaml`
-- [ ] `T1.7` · `TODO` · `MEDIUM` — *Golden Pattern Web SSR* (Layout + Beranda `/`)
+- [x] `T1.7` · `DONE` · `MEDIUM` — *Golden Pattern Web SSR* (Layout + Beranda `/`)
 - [ ] `T1.8` · `TODO` · `LOW` — Halaman Legal (`/privasi`, `/syarat`, `/hapus-akun`) & Modal Login Google
 - [ ] `T1.9` · `TODO` · `LOW` — Verifikasi & Audit Integrasi Sprint 1
 
@@ -115,6 +115,12 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ---
 
 ## Handoff Log (Terbaru di Atas)
+
+- **[2027-01-02] T1.7 (DONE · Effort: MEDIUM)**
+  - **Files**: `Cargo.toml`, `Cargo.lock`, `crates/web/{Cargo.toml,src/{lib,home,static_assets,totp,csrf}.rs,static/app.css,templates/{base,home,totp}.html,templates/partials/{header,wave_divider,bottles_3,toast}.html}`, `crates/server/src/main.rs`, `docs/PROGRESS.md`
+  - **Verified**: `cargo test -p ayobantu-web home` (2/2 passed); `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` (103/103 passed, exit 0); anti-PUB grep audit clean
+  - **Notes/Gotchas**: Static assets & `/favicon.ico` di-embed ke binary (`include_str!`) sehingga single-binary deploy aman (menutup **F-04**); `/static/app.css` memakai exact palet Board 11 (`#08347F`, `#0B63CE`, `#7FE3F0`, `#CFF4FA`, `#FFC93C`, `#EEF7FF`) + `light-dark()`, `@view-transition`, `forced-colors`, & carousel scroll-snap patuh `prefers-reduced-motion`; `/auth/2fa` kini extend `base.html` memuat `/static/htmx.min.js`, hidden `_csrf`, & CSS Board 11 (menutup **F-01** & **F-03**).
+  - **Next Suggested**: `T1.8` (Effort: `LOW` — Halaman Legal `/privasi`, `/syarat`, `/hapus-akun` & `/login`) atau `T2.6` (Effort: `MEDIUM` — Web SSR `/program/{slug}`)
 
 - **[2027-01-02] T2.5 (DONE · Effort: MEDIUM)**
   - **Files**: `Cargo.toml`, `Cargo.lock`, `crates/payment/{Cargo.toml,src/{qr_render,lib}.rs}`, `crates/db/src/payments.rs`, `crates/services/{Cargo.toml,src/{payments,lib}.rs}`, `crates/api/{Cargo.toml,src/{payments,error,openapi,lib,auth,rbac,hospitals,programs,home,orders,webhooks}.rs}`, `crates/server/src/main.rs`, `docs/api/openapi.yaml`, `docs/PROGRESS.md`

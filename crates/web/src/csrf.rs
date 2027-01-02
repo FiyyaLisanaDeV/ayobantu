@@ -145,7 +145,10 @@ mod tests {
             Arc::new(InMemoryAuthStore::default()),
             Arc::new(MockGoogleVerifier),
         );
-        let state = WebState { auth: auth.clone() };
+        let state = WebState {
+            auth: auth.clone(),
+            home: crate::home::test_support::empty_home_service(),
+        };
         let app = Router::new()
             .route("/web-ping", get(|| async { "ok" }))
             .route("/web-mutate", post(|| async { "mutated" }))

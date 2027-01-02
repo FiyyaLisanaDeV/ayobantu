@@ -1,0 +1,28 @@
+<div id="toast-region" class="ab-toast-region" aria-live="polite" aria-atomic="true"></div>
+<script>
+  (function () {
+    const region = document.getElementById("toast-region");
+    if (!region) return;
+
+    function showToast(message, level) {
+      if (!message) return;
+      const el = document.createElement("div");
+      el.className = level === "error" ? "ab-toast ab-toast-error" : "ab-toast";
+      el.setAttribute("role", level === "error" ? "alert" : "status");
+      el.textContent = message;
+      region.appendChild(el);
+      window.setTimeout(function () {
+        el.remove();
+      }, 5000);
+    }
+
+    document.body.addEventListener("ab:toast", function (event) {
+      const detail = event && event.detail ? event.detail : {};
+      showToast(detail.message || "", detail.level || "info");
+    });
+
+    document.body.addEventListener("htmx:responseError", function () {
+      showToast("Permintaan belum berhasil diproses. Silakan coba kembali.", "error");
+    });
+  })();
+</script>

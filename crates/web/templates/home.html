@@ -1,0 +1,227 @@
+{% extends "base.html" %}
+
+{% block title %}AyoBantu · BantuJaga — Kirim Paket Air Mineral ke Bangsal RSUD{% endblock %}
+
+{% block hero %}
+<section class="ab-hero">
+  <div class="ab-container ab-hero-grid">
+    <div>
+      <span class="ab-hero-kicker">Siap Antar · RSUD Abunawas Kendari</span>
+      <h1 class="ab-hero-title">Seteguk segar untuk yang setia menjaga</h1>
+      <p class="ab-hero-subtitle">
+        Beli dan kirim paket 3 botol air mineral 1,5 L langsung ke penjaga pasien di bangsal RSUD dengan nota dan bukti serah terima tanpa wajah pasien.
+      </p>
+      <div class="ab-hero-actions">
+        <a href="/program/{{ featured_program_slug }}" class="btn-cta-yellow">
+          Kirim Paket · Rp30.000
+        </a>
+        <a href="/permintaan-khusus" class="btn-pill-outline-light">
+          Permintaan Khusus
+        </a>
+      </div>
+    </div>
+    <div class="ab-hero-art">
+      {% include "partials/bottles_3.html" %}
+    </div>
+  </div>
+</section>
+{% include "partials/wave_divider.html" %}
+{% endblock %}
+
+{% block content %}
+<div class="ab-container ab-stack">
+  <section aria-labelledby="stats-heading">
+    <h2 id="stats-heading" class="visually-hidden">Rekap Paket Terjual dan Tersalurkan</h2>
+    <div class="ab-stats-grid">
+      <div class="card-mockup ab-stat-card">
+        <span class="ab-stat-value tabular-nums">{{ stats.total_sold_packages }}</span>
+        <span class="ab-stat-label">Paket Terjual</span>
+      </div>
+      <div class="card-mockup ab-stat-card">
+        <span class="ab-stat-value tabular-nums">{{ stats.total_delivered_packages }}</span>
+        <span class="ab-stat-label">Paket Tersalurkan</span>
+      </div>
+      <div class="card-mockup ab-stat-card">
+        <span class="ab-stat-value tabular-nums">{{ stats.active_hospitals }}</span>
+        <span class="ab-stat-label">RSUD Aktif</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="carousel" aria-roledescription="carousel" aria-label="Cerita BantuJaga">
+    <div class="carousel-header">
+      <h2 class="ab-section-title" style="margin: 0;">Cerita Pengantaran</h2>
+      {% if slides.len() > 1 %}
+      <div class="carousel-controls">
+        <button type="button" class="carousel-btn" data-direction="previous" aria-label="Slide sebelumnya">Sebelumnya</button>
+        <button type="button" class="carousel-btn" data-direction="next" aria-label="Slide berikutnya">Berikutnya</button>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="carousel-track" tabindex="0" role="group" aria-label="Daftar cerita">
+      {% for slide in slides %}
+      <article
+        class="card-mockup carousel-slide"
+        role="group"
+        aria-roledescription="slide"
+        aria-label="{{ loop.index }} dari {{ slides.len() }}"
+        data-marker-name="Ke slide {{ loop.index }}"
+      >
+        <span class="ab-badge">Slide {{ loop.index }} dari {{ slides.len() }}</span>
+        <h3 class="carousel-slide-title">{{ slide.title }}</h3>
+        <p class="carousel-slide-body">{{ slide.body }}</p>
+      </article>
+      {% endfor %}
+    </div>
+
+    <p class="visually-hidden" role="status" aria-live="polite" id="story-status"></p>
+
+    {% if slides.len() > 1 %}
+    <nav class="carousel-markers" aria-label="Pilih slide cerita">
+      {% for slide in slides %}
+      <button
+        type="button"
+        class="carousel-marker"
+        aria-label="Ke slide {{ loop.index }}"
+        {% if loop.first %}aria-current="true"{% endif %}
+        data-slide-index="{{ loop.index0 }}"
+      ></button>
+      {% endfor %}
+    </nav>
+    {% endif %}
+  </section>
+
+  <section aria-labelledby="etalase-heading">
+    <h2 id="etalase-heading" class="ab-section-title">Etalase Paket BantuJaga</h2>
+    <article class="card-mockup ab-showcase">
+      <div class="ab-showcase-thumb">
+        <img src="/static/icons/bottle-1.svg" alt="Ilustrasi botol air mineral paket BantuJaga" width="60" height="136" loading="lazy" decoding="async" />
+      </div>
+      <div>
+        <span class="ab-badge">Tersedia · Siap Antar</span>
+        <h3 class="ab-heading-md ab-mt-2">Paket Air Penjaga Pasien</h3>
+        <p class="ab-showcase-price tabular-nums">Rp30.000 <span class="ab-text-muted">· 3 botol × 1,5 L</span></p>
+        <p class="ab-text-muted">
+          Transaksi jual-beli dengan harga tetap dan nota resmi. Anda dapat memilih RSUD tujuan atau menyerahkan ke bangsal yang paling membutuhkan. Setiap pengantaran disertai foto serah terima tanpa wajah pasien.
+        </p>
+        <div class="ab-showcase-actions">
+          <a href="/program/{{ featured_program_slug }}" class="btn-cta-yellow">
+            Pesan Paket · Rp30.000
+          </a>
+          <a href="/permintaan-khusus" class="btn-pill-secondary">
+            Ajukan Permintaan Khusus
+          </a>
+        </div>
+      </div>
+    </article>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script type="module">
+  const track = document.querySelector(".carousel-track");
+  if (track) {
+    const slides = Array.from(track.querySelectorAll(".carousel-slide"));
+    const markers = Array.from(document.querySelectorAll(".carousel-marker"));
+    const prevBtn = document.querySelector('[data-direction="previous"]');
+    const nextBtn = document.querySelector('[data-direction="next"]');
+    const status = document.getElementById("story-status");
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    if (slides.length > 1) {
+      let currentIndex = 0;
+      let lastAnnounced = 0;
+      let ticking = false;
+      let settleTimer = null;
+
+      function nearestIndex() {
+        const trackRect = track.getBoundingClientRect();
+        const center = trackRect.left + trackRect.width / 2;
+        let best = 0;
+        let bestDist = Infinity;
+        slides.forEach((slide, idx) => {
+          const rect = slide.getBoundingClientRect();
+          const slideCenter = rect.left + rect.width / 2;
+          const dist = Math.abs(slideCenter - center);
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = idx;
+          }
+        });
+        return best;
+      }
+
+      function syncMarkers(idx) {
+        markers.forEach((btn, i) => {
+          if (i === idx) {
+            btn.setAttribute("aria-current", "true");
+          } else {
+            btn.removeAttribute("aria-current");
+          }
+        });
+      }
+
+      function goTo(idx) {
+        const target = Math.max(0, Math.min(slides.length - 1, idx));
+        currentIndex = target;
+        syncMarkers(target);
+        const slide = slides[target];
+        const behavior = reducedMotion.matches ? "auto" : "smooth";
+        track.scrollTo({ left: slide.offsetLeft - track.offsetLeft, behavior });
+      }
+
+      function handleSettled() {
+        const idx = nearestIndex();
+        currentIndex = idx;
+        syncMarkers(idx);
+        if (idx !== lastAnnounced && status) {
+          lastAnnounced = idx;
+          status.textContent = "Slide " + (idx + 1) + " dari " + slides.length;
+        }
+      }
+
+      if (prevBtn) {
+        prevBtn.addEventListener("click", () => {
+          goTo(currentIndex === 0 ? slides.length - 1 : currentIndex - 1);
+        });
+      }
+
+      if (nextBtn) {
+        nextBtn.addEventListener("click", () => {
+          goTo((currentIndex + 1) % slides.length);
+        });
+      }
+
+      markers.forEach((btn, idx) => {
+        btn.addEventListener("click", () => goTo(idx));
+      });
+
+      track.addEventListener("scroll", () => {
+        if (!ticking) {
+          ticking = true;
+          window.requestAnimationFrame(() => {
+            const idx = nearestIndex();
+            if (idx !== currentIndex) {
+              currentIndex = idx;
+              syncMarkers(idx);
+            }
+            ticking = false;
+          });
+        }
+        if (!("onscrollend" in window)) {
+          window.clearTimeout(settleTimer);
+          settleTimer = window.setTimeout(handleSettled, 150);
+        }
+      }, { passive: true });
+
+      if ("onscrollend" in window) {
+        track.addEventListener("scrollend", handleSettled);
+      }
+
+      syncMarkers(0);
+    }
+  }
+</script>
+{% endblock %}

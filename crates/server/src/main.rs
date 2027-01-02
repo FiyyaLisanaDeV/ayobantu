@@ -124,12 +124,15 @@ async fn main() -> Result<()> {
             auth: auth_service.clone(),
             hospitals: hospital_service,
             programs: program_service,
-            home: home_service,
+            home: home_service.clone(),
             orders: order_service,
             payments: payment_service,
             webhooks: webhook_service,
         }))
-        .merge(web_router(WebState { auth: auth_service }))
+        .merge(web_router(WebState {
+            auth: auth_service,
+            home: home_service,
+        }))
         .layer(TraceLayer::new_for_http());
 
     let addr = cfg.socket_addr()?;

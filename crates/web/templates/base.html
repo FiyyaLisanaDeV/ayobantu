@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <link rel="icon" type="image/svg+xml" href="/static/icons/bottle-1.svg" />
+  <link rel="stylesheet" href="/static/app.css" />
+  <script src="/static/htmx.min.js" defer></script>
+  {% block head %}{% endblock %}
+  <title>{% block title %}AyoBantu · BantuJaga{% endblock %}</title>
+</head>
+<body>
+  {% include "partials/header.html" %}
+
+  {% block hero %}{% endblock %}
+
+  <main class="ab-main" id="main-content">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="ab-footer">
+    <div class="ab-container ab-footer-inner">
+      <p class="ab-text-muted">&copy; 2027 AyoBantu · BantuJaga — Layanan jual-beli paket air mineral untuk penjaga pasien di RSUD.</p>
+      <nav class="ab-footer-links" aria-label="Tautan legal">
+        <a href="/privasi">Privasi</a>
+        <a href="/syarat">Syarat &amp; Ketentuan</a>
+        <a href="/hapus-akun">Hapus Akun</a>
+      </nav>
+    </div>
+  </footer>
+
+  {% include "partials/toast.html" %}
+  {% block scripts %}{% endblock %}
+</body>
+</html>

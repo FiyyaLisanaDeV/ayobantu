@@ -1,5 +1,6 @@
 //! Web SSR 2FA TOTP setup & verification pages and HTMX handlers for Manager/Admin (`/auth/2fa`).
 
+use askama::Template;
 use axum::Form;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -159,13 +160,16 @@ pub async fn totp_verify_post(
     }
 }
 
-fn escape_html(input: &str) -> String {
-    input
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
+#[derive(Template)]
+#[template(path = "totp.html")]
+struct TotpTemplate<'a> {
+    csrf_header_name: &'static str,
+    csrf_token: &'a str,
+    setup_secret: Option<&'a str>,
+    setup_uri: Option<&'a str>,
+    error_message: Option<&'a str>,
+    verified: bool,
+    totp_enabled: bool,
 }
 
 fn render_totp_page(
@@ -175,72 +179,22 @@ fn render_totp_page(
     verified: bool,
     totp_enabled: bool,
 ) -> String {
-    let csrf_escaped = escape_html(csrf_token);
-    let alert_html = match error_message {
-        Some(msg) => format!(
-            r#"<div role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{}</div>"#,
-            escape_html(msg)
-        ),
-        None => String::new(),
+    let (setup_secret, setup_uri) = match setup {
+        Some((secret, uri)) => (Some(secret), Some(uri)),
+        None => (None, None),
     };
-
-    let body_section = if verified {
-        r#"<div class="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-            <p class="font-semibold">Verifikasi 2FA TOTP berhasil.</p>
-            <p class="mt-1">Sesi Anda telah terverifikasi dan dapat mengakses dashboard operasional.</p>
-        </div>"#
-            .to_string()
-    } else {
-        let setup_block = match setup {
-            Some((secret, uri)) => format!(
-                r#"<div class="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
-                    <p class="font-semibold text-slate-800">Tambahkan ke Aplikasi Authenticator</p>
-                    <p class="mt-1 text-slate-600">Salin kunci rahasia berikut atau pindai URI otpauth di Google Authenticator / Authy:</p>
-                    <p class="mt-2 font-mono text-xs break-all" data-totp-secret>{}</p>
-                    <p class="mt-2 font-mono text-xs break-all text-slate-500" data-totp-uri>{}</p>
-                </div>"#,
-                escape_html(secret),
-                escape_html(uri)
-            ),
-            None if !totp_enabled => format!(
-                r#"<form method="post" action="/auth/2fa/setup" hx-post="/auth/2fa/setup" hx-headers='{{"{CSRF_HEADER_NAME}":"{csrf_escaped}"}}' hx-target="body">
-                    <button type="submit" class="w-full rounded-full bg-[#08347F] px-4 py-2.5 text-sm font-semibold text-white">Buat Kunci 2FA TOTP</button>
-                </form>"#
-            ),
-            None => String::new(),
-        };
-
-        format!(
-            r#"{setup_block}
-            <form method="post" action="/auth/2fa/verify" hx-post="/auth/2fa/verify" hx-headers='{{"{CSRF_HEADER_NAME}":"{csrf_escaped}"}}' hx-target="body" class="space-y-3">
-                <label for="totp-code" class="block text-sm font-medium text-slate-700">Kode 6 Digit Authenticator</label>
-                <input id="totp-code" name="code" type="text" inputmode="numeric" pattern="[0-9]{{6}}" maxlength="6" autocomplete="one-time-code" required class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-lg tracking-widest" placeholder="123456" />
-                <button type="submit" class="w-full rounded-full bg-[#FFD728] px-4 py-2.5 text-sm font-bold text-[#08347F]">Verifikasi 2FA</button>
-            </form>"#
-        )
+    let template = TotpTemplate {
+        csrf_header_name: CSRF_HEADER_NAME,
+        csrf_token,
+        setup_secret,
+        setup_uri,
+        error_message,
+        verified,
+        totp_enabled,
     };
-
-    format!(
-        r#"<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="csrf-token" content="{csrf_escaped}" />
-    <title>Verifikasi 2FA TOTP · AyoBantu</title>
-</head>
-<body class="min-h-screen bg-[#EDF2FA] text-slate-900">
-    <main class="mx-auto max-w-md px-4 py-12">
-        <section class="space-y-4 rounded-2xl bg-white p-6 shadow-sm">
-            <h1 class="text-xl font-bold text-[#08347F]">Keamanan 2FA TOTP</h1>
-            <p class="text-sm text-slate-600">Akun Manajer dan Admin wajib menyelesaikan verifikasi 2FA TOTP sebelum mengakses dashboard.</p>
-            {alert_html}
-            {body_section}
-        </section>
-    </main>
-</body>
-</html>"#
-    )
+    template
+        .render()
+        .unwrap_or_else(|_| "Gagal merender halaman verifikasi 2FA TOTP.".to_string())
 }
 
 #[cfg(test)]
@@ -364,7 +318,10 @@ mod tests {
             Arc::new(InMemoryAuthStore::default()),
             Arc::new(MockGoogleVerifier),
         );
-        let app = web_router(WebState { auth: auth.clone() });
+        let app = web_router(WebState {
+            auth: auth.clone(),
+            home: crate::home::test_support::empty_home_service(),
+        });
 
         let mgr = users.seed_manager().await;
         let sess = auth.create_web_session(mgr.id, UserRole::Manager).await;
@@ -372,7 +329,7 @@ mod tests {
         if let Ok(s) = sess {
             let cookie = format!("{WEB_SESSION_COOKIE_NAME}={}", s.session_id);
 
-            // GET /auth/2fa renders setup page
+            // GET /auth/2fa renders setup page with HTMX & Board 11 stylesheet (F-01 & F-03)
             let get_res = app
                 .clone()
                 .oneshot(
@@ -384,7 +341,17 @@ mod tests {
                         .unwrap_or_default(),
                 )
                 .await;
-            assert_eq!(get_res.ok().map(|r| r.status()), Some(StatusCode::OK));
+            let Ok(get_resp) = get_res;
+            assert_eq!(get_resp.status(), StatusCode::OK);
+            let get_body = axum::body::to_bytes(get_resp.into_body(), usize::MAX)
+                .await
+                .unwrap_or_default();
+            let get_html = String::from_utf8_lossy(&get_body);
+            assert!(get_html.contains("/static/htmx.min.js"));
+            assert!(get_html.contains("/static/app.css"));
+            assert!(get_html.contains(r#"name="_csrf""#));
+            assert!(!get_html.contains("#FFD728"));
+            assert!(!get_html.contains("#EDF2FA"));
 
             // POST /auth/2fa/setup with CSRF generates secret & otpauth URI
             let setup_res = app
