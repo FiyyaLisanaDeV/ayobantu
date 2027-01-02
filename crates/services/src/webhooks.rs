@@ -656,20 +656,73 @@ impl WebhookService {
             }
         };
 
+        let event_key = verified.event_key;
+        let source_label = verified.source.as_str().to_string();
+
         let process_req = WebhookProcessRequest {
-            event_key: verified.event_key.clone(),
+            event_key: event_key.clone(),
             event_type,
             payload: raw_payload,
             match_key,
             paid_amount,
             paid_at,
-            confirmation_source: verified.source.as_str().to_string(),
+            confirmation_source: source_label.clone(),
             rrn,
         };
 
         // Step 2: Single-transaction DB pipeline.
         let outcome = self.store.process_payment_webhook(&process_req).await?;
+        self.dispatch_webhook_outcome(event_key, &source_label, outcome)
+            .await
+    }
 
+    /// Returns the configured [`PaymentGateway`] so reconciliation workers share the same client.
+    pub fn gateway(&self) -> &Arc<dyn PaymentGateway> {
+        &self.gateway
+    }
+
+    /// Returns the configured [`WebhookRuntimeStore`] (Redis Pub/Sub & Relay heartbeat store).
+    pub fn runtime(&self) -> &Arc<dyn WebhookRuntimeStore> {
+        &self.runtime
+    }
+
+    /// Processes a confirmed `Paid` status returned by `PaymentGateway::get_status`
+    /// through the exact same idempotent single-transaction DB & Pub/Sub pipeline as webhooks.
+    pub async fn process_reconciled_paid(
+        &self,
+        gateway_ref: &str,
+        paid_amount: Rupiah,
+        paid_at: DateTime<Utc>,
+        rrn: Option<String>,
+        raw_payload: Value,
+    ) -> Result<WebhookHandleOutcome, WebhookServiceError> {
+        let event_key = match rrn.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(rrn_val) => format!("reconcile:{gateway_ref}:{rrn_val}"),
+            None => format!("reconcile:{gateway_ref}:{}", paid_amount.value()),
+        };
+
+        let process_req = WebhookProcessRequest {
+            event_key: event_key.clone(),
+            event_type: "RECONCILE_PAID".to_string(),
+            payload: raw_payload,
+            match_key: WebhookMatchKey::GatewayRef(gateway_ref.to_string()),
+            paid_amount: paid_amount.value(),
+            paid_at,
+            confirmation_source: "AUTO_RECONCILE".to_string(),
+            rrn,
+        };
+
+        let outcome = self.store.process_payment_webhook(&process_req).await?;
+        self.dispatch_webhook_outcome(event_key, "AUTO_RECONCILE", outcome)
+            .await
+    }
+
+    async fn dispatch_webhook_outcome(
+        &self,
+        event_key: String,
+        source_label: &str,
+        outcome: WebhookProcessOutcome,
+    ) -> Result<WebhookHandleOutcome, WebhookServiceError> {
         match outcome {
             WebhookProcessOutcome::Duplicate { event_key } => {
                 Ok(WebhookHandleOutcome::Duplicate { event_key })
@@ -703,16 +756,16 @@ impl WebhookService {
                 }
 
                 tracing::info!(
-                    event_key = %verified.event_key,
+                    event_key = %event_key,
                     payment_id = %payment_id,
                     order_code = %order_code,
                     amount = amount,
-                    source = %verified.source.as_str(),
-                    "payment confirmed via qris webhook"
+                    source = %source_label,
+                    "payment confirmed via qris pipeline"
                 );
 
                 Ok(WebhookHandleOutcome::Paid {
-                    event_key: verified.event_key,
+                    event_key,
                     event_id,
                     payment_id,
                     order_id,
@@ -728,14 +781,15 @@ impl WebhookService {
                 amount,
             } => {
                 tracing::warn!(
-                    event_key = %verified.event_key,
+                    event_key = %event_key,
                     payment_id = %payment_id,
                     order_code = %order_code,
                     amount = amount,
+                    source = %source_label,
                     "late qris payment routed to LATE_REVIEW triage queue"
                 );
                 Ok(WebhookHandleOutcome::LateReview {
-                    event_key: verified.event_key,
+                    event_key,
                     event_id,
                     payment_id,
                     order_id,
@@ -751,13 +805,14 @@ impl WebhookService {
                 paid_amount,
             } => {
                 tracing::warn!(
-                    event_key = %verified.event_key,
+                    event_key = %event_key,
                     event_id = %event_id,
                     payment_id = %payment_id,
                     order_id = %order_id,
                     expected_amount = expected_amount,
                     paid_amount = paid_amount,
-                    "qris webhook amount mismatch rejected"
+                    source = %source_label,
+                    "qris payment amount mismatch rejected"
                 );
                 Err(WebhookServiceError::AmountMismatch {
                     expected: expected_amount,
@@ -769,21 +824,21 @@ impl WebhookService {
                 paid_amount,
             } => {
                 tracing::warn!(
-                    event_key = %verified.event_key,
+                    event_key = %event_key,
                     event_id = %event_id,
                     paid_amount = paid_amount,
-                    "qris webhook unmatched payment recorded for triage"
+                    source = %source_label,
+                    "qris payment unmatched event recorded for triage"
                 );
                 Ok(WebhookHandleOutcome::Unmatched {
-                    event_key: verified.event_key,
+                    event_key,
                     event_id,
                     paid_amount: Rupiah::new(paid_amount),
                 })
             }
-            WebhookProcessOutcome::Noop { reason, .. } => Ok(WebhookHandleOutcome::Ignored {
-                event_key: verified.event_key,
-                reason,
-            }),
+            WebhookProcessOutcome::Noop { reason, .. } => {
+                Ok(WebhookHandleOutcome::Ignored { event_key, reason })
+            }
         }
     }
 

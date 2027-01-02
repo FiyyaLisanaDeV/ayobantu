@@ -24,9 +24,11 @@ use ayobantu_services::{
     WebhookService,
 };
 use ayobantu_web::{WebState, web_router};
+use ayobantu_worker::{PaymentWorker, WorkerConfig};
 use serde::Serialize;
 use tokio::net::TcpListener;
 use tokio::signal;
+use tokio::sync::watch;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 
@@ -102,6 +104,11 @@ async fn main() -> Result<()> {
     let order_service = OrderService::new(Arc::new(OrderRepo::new(pools.pg.clone())));
     let webhook_service = build_webhook_service(&cfg, &pools)?;
 
+    let worker_cfg = WorkerConfig::from_env();
+    let (worker_shutdown_tx, worker_shutdown_rx) = watch::channel(false);
+    let payment_worker = PaymentWorker::new(pools.pg.clone(), webhook_service.clone(), worker_cfg);
+    let worker_handle = tokio::spawn(payment_worker.run(worker_shutdown_rx));
+
     let state = AppState { pools };
     let health_routes = Router::new()
         .route("/healthz", get(healthz))
@@ -136,6 +143,11 @@ async fn main() -> Result<()> {
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("http server error")?;
+
+    let _ = worker_shutdown_tx.send(true);
+    if let Err(err) = worker_handle.await {
+        tracing::warn!(error = %err, "payment background worker task join error");
+    }
 
     tracing::info!("ayobantu-server stopped gracefully");
     Ok(())

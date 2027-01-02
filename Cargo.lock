@@ -287,10 +287,20 @@ dependencies = [
 name = "ayobantu-worker"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "ayobantu-db",
  "ayobantu-domain",
  "ayobantu-payment",
  "ayobantu-services",
+ "chrono",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

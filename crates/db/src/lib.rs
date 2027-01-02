@@ -27,8 +27,8 @@ pub use orders::{
 };
 pub use pagination::{Cursor, CursorPage, DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, clamp_limit};
 pub use payments::{
-    CreatePaymentInput, InsertPendingPaymentOutcome, PaymentEventRecord, PaymentRecord,
-    PaymentRepo, UQ_PAYMENTS_PENDING_AMOUNT, WebhookMatchKey, WebhookProcessOutcome,
+    CreatePaymentInput, ExpiredPaymentOutcome, InsertPendingPaymentOutcome, PaymentEventRecord,
+    PaymentRecord, PaymentRepo, UQ_PAYMENTS_PENDING_AMOUNT, WebhookMatchKey, WebhookProcessOutcome,
     WebhookProcessRequest,
 };
 pub use pool::{

@@ -5,15 +5,15 @@
 
 ## Ringkasan Progres Keseluruhan
 
-- **Fase Saat Ini**: **Sprint 1 & Sprint 2 — Berjalan (`T2.3` selesai)**
-- **Progres Total**: `15 / 60` tiket selesai (**25,0%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T2.4`** (`crates/worker` Expiry 15m, Rekonsiliasi 10m & Watchdog 5m · Effort: **`MEDIUM`**), **`T2.5`** (Endpoint Pembayaran Nasabah & SSE · Effort: **`MEDIUM`**), atau **`T1.7`** (*Golden Pattern Web SSR* — Layout + Beranda `/` · Effort: **`MEDIUM`**)
+- **Fase Saat Ini**: **Sprint 1 & Sprint 2 — Berjalan (`T2.4` selesai)**
+- **Progres Total**: `16 / 60` tiket selesai (**26,7%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T2.5`** (Endpoint Pembayaran Nasabah & SSE · Effort: **`MEDIUM`**) atau **`T1.7`** (*Golden Pattern Web SSR* — Layout + Beranda `/` · Effort: **`MEDIUM`**)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
 | **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 6 | 6 | 100% |
 | **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 6 | 9 | 67% |
-| **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 3 | 10 | 30% |
+| **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 4 | 10 | 40% |
 | **Sprint 3** | Distribusi FIFO, Kanban 4 Kolom, API Petugas & Dashboard Manager | 0 | 10 | 0% |
 | **Sprint 4** | Android Kotlin Compose (Nasabah + Petugas Offline + Permintaan Khusus) & FCM | 0 | 10 | 0% |
 | **Sprint 5** | Dashboard Admin, Keuangan/History/Modal/Margin, Refund & Hardening | 0 | 9 | 0% |
@@ -61,7 +61,7 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 - [x] `T2.1` · `DONE` · `MEDIUM` — Modul `order` Backend (Harga Server, Idempotency-Key, Anti-IDOR)
 - [x] `T2.2` · `DONE` · `HIGH` — `crates/payment` (`PaymentGateway`, `OwnQrisGateway`, `MockQrisGateway`, Kode Unik Rp1–999)
 - [x] `T2.3` · `DONE` · `HIGH` — Webhook `POST /api/v1/webhooks/qris` (HMAC-SHA256, Idempoten, `LATE_REVIEW`)
-- [ ] `T2.4` · `TODO` · `MEDIUM` — `crates/worker` (Expiry 15m & Rekonsiliasi QRIS 10m)
+- [x] `T2.4` · `DONE` · `MEDIUM` — `crates/worker` (Expiry 15m, Rekonsiliasi QRIS 10m & Watchdog 5m)
 - [ ] `T2.5` · `TODO` · `MEDIUM` — Endpoint Pembayaran Nasabah & QR SVG Generator
 - [ ] `T2.6` · `TODO` · `MEDIUM` — Web SSR `/program/{slug}` (Form Pesan Multi-Paket)
 - [ ] `T2.7` · `TODO` · `MEDIUM` — Web SSR `/bayar/{code}` (QRIS, Countdown & HTMX Polling)
@@ -115,6 +115,12 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ---
 
 ## Handoff Log (Terbaru di Atas)
+
+- **[2027-01-02] T2.4 (DONE · Effort: MEDIUM)**
+  - **Files**: `crates/db/src/{payments,lib}.rs`, `crates/services/src/webhooks.rs`, `crates/worker/{Cargo.toml,src/{lib,config,lock,jobs,scheduler}.rs,tests/payment_worker.rs}`, `crates/server/src/main.rs`, `docs/PROGRESS.md`
+  - **Verified**: `cargo test -p ayobantu-worker payment` (3/3 passed); `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` (93/93 passed, exit 0); anti-PUB check clean
+  - **Notes/Gotchas**: `PaymentWorker` memakai `pg_try_advisory_lock` per job (`LOCK_ID_EXPIRY`, `LOCK_ID_RECONCILE`, `LOCK_ID_WATCHDOG`) dengan `Drop` detach agar lock tidak bocor ke pool; expiry memakai `FOR UPDATE SKIP LOCKED` + `audit_logs`; rekonsiliasi memanggil `WebhookService::process_reconciled_paid` (pipeline idempoten `AUTO_RECONCILE` + Pub/Sub); watchdog memantau `ayobantu:qris:relay:heartbeat` (>5 mnt / disconnected / hilang) dengan cooldown anti-spam & `ALERT_WEBHOOK_URL` opsional.
+  - **Next Suggested**: `T2.5` (Effort: `MEDIUM` — Endpoint Pembayaran Nasabah, `/qr.png`, `/report-paid` & SSE `/events`) atau `T1.7` (Effort: `MEDIUM` — *Golden Pattern Web SSR*)
 
 - **[2027-01-01] T2.3 (DONE · Effort: HIGH)**
   - **Files**: `crates/db/src/{payments,lib}.rs`, `crates/services/src/{webhooks,lib}.rs`, `crates/api/{Cargo.toml,src/{webhooks,error,lib,openapi,auth,rbac,hospitals,programs,home,orders}.rs}`, `crates/server/{Cargo.toml,src/main.rs}`, `docs/api/openapi.yaml`, `docs/PROGRESS.md`

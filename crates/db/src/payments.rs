@@ -159,6 +159,17 @@ pub enum WebhookProcessOutcome {
     },
 }
 
+/// Summary of a single overdue `PENDING` payment transitioned to `EXPIRED`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExpiredPaymentOutcome {
+    pub payment_id: Uuid,
+    pub order_id: Uuid,
+    pub order_code: String,
+    pub amount: i64,
+    pub expired_at: DateTime<Utc>,
+    pub order_expired: bool,
+}
+
 fn pg_unique_constraint_name(err: &sqlx::Error) -> Option<&str> {
     if let sqlx::Error::Database(db_err) = err
         && db_err.code().as_deref() == Some("23505")
@@ -625,6 +636,134 @@ impl PaymentRepo {
                 payment.status, order.status
             ),
         })
+    }
+
+    /// Transactionally transitions overdue `PENDING` payments (and their `PENDING` orders)
+    /// to `EXPIRED` using `SELECT ... FOR UPDATE SKIP LOCKED`, recording append-only `audit_logs`.
+    pub async fn expire_overdue_pending_payments(
+        &self,
+        now: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<ExpiredPaymentOutcome>, DbError> {
+        let clamped_limit = limit.clamp(1, 500);
+        let mut tx = self.pool.begin().await?;
+
+        let sql = format!(
+            "SELECT {PAYMENT_SELECT_COLUMNS} \
+             FROM payments \
+             WHERE status = 'PENDING' AND expired_at <= $1 \
+             ORDER BY expired_at ASC \
+             LIMIT $2 \
+             FOR UPDATE SKIP LOCKED"
+        );
+        let overdue = sqlx::query_as::<_, PaymentRecord>(&sql)
+            .bind(now)
+            .bind(clamped_limit)
+            .fetch_all(&mut *tx)
+            .await?;
+
+        let mut outcomes = Vec::with_capacity(overdue.len());
+
+        for payment in overdue {
+            let order_sql =
+                format!("SELECT {ORDER_SELECT_COLUMNS} FROM orders WHERE id = $1 FOR UPDATE");
+            let order = sqlx::query_as::<_, OrderRecord>(&order_sql)
+                .bind(payment.order_id)
+                .fetch_one(&mut *tx)
+                .await?;
+
+            sqlx::query(
+                r#"
+                UPDATE payments
+                SET status = 'EXPIRED',
+                    updated_at = NOW()
+                WHERE id = $1 AND status = 'PENDING'
+                "#,
+            )
+            .bind(payment.id)
+            .execute(&mut *tx)
+            .await?;
+
+            let mut order_expired = false;
+            if order.parsed_status() == OrderStatus::Pending {
+                let updated = sqlx::query(
+                    r#"
+                    UPDATE orders
+                    SET status = 'EXPIRED',
+                        updated_at = NOW()
+                    WHERE id = $1 AND status = 'PENDING'
+                    "#,
+                )
+                .bind(order.id)
+                .execute(&mut *tx)
+                .await?;
+                order_expired = updated.rows_affected() > 0;
+            }
+
+            let next_order_status = if order_expired {
+                "EXPIRED"
+            } else {
+                order.status.as_str()
+            };
+
+            AuditLogRepo::record(
+                &mut tx,
+                None,
+                "PAYMENT_EXPIRED",
+                "payments",
+                payment.id,
+                Some(json!({
+                    "status": payment.status,
+                    "order_status": order.status,
+                    "expired_at": payment.expired_at,
+                })),
+                Some(json!({
+                    "status": "EXPIRED",
+                    "order_status": next_order_status,
+                    "order_id": order.id,
+                    "order_code": order.code,
+                    "amount": payment.amount,
+                    "expired_by_worker_at": now,
+                })),
+            )
+            .await?;
+
+            outcomes.push(ExpiredPaymentOutcome {
+                payment_id: payment.id,
+                order_id: order.id,
+                order_code: order.code,
+                amount: payment.amount,
+                expired_at: payment.expired_at,
+                order_expired,
+            });
+        }
+
+        tx.commit().await?;
+        Ok(outcomes)
+    }
+
+    /// Lists `PENDING` payments and recently `EXPIRED` payments (`expired_at >= expired_since`)
+    /// eligible for gateway reconciliation.
+    pub async fn list_payments_for_reconciliation(
+        &self,
+        expired_since: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<PaymentRecord>, DbError> {
+        let clamped_limit = limit.clamp(1, 500);
+        let sql = format!(
+            "SELECT {PAYMENT_SELECT_COLUMNS} \
+             FROM payments \
+             WHERE status = 'PENDING' \
+                OR (status = 'EXPIRED' AND expired_at >= $1) \
+             ORDER BY updated_at ASC, created_at ASC \
+             LIMIT $2"
+        );
+        let rows = sqlx::query_as::<_, PaymentRecord>(&sql)
+            .bind(expired_since)
+            .bind(clamped_limit)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows)
     }
 }
 
