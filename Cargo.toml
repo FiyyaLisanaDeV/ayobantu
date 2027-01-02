@@ -44,15 +44,20 @@ axum = "0.8"
 base64 = "0.22"
 deadpool-redis = { version = "0.22", features = ["rt_tokio_1"] }
 dotenvy = "0.15"
+futures-util = "0.3"
 hex = "0.4"
 hmac = "0.12"
+image = { version = "0.25", default-features = false, features = ["png"] }
 jsonwebtoken = "9"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 rand = "0.8"
+redis = { version = "0.32", default-features = false, features = ["tokio-comp"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 sha2 = "0.10"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "migrate", "macros"] }
 subtle = "2"
 tokio = { version = "1", features = ["full"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
 totp-rs = { version = "5", features = ["otpauth"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["trace"] }

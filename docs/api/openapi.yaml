@@ -2133,6 +2133,325 @@
         ]
       }
     },
+    "/api/v1/orders/{code}/payment-status": {
+      "get": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "`GET /api/v1/orders/{code}/payment-status` — Read the latest payment status strictly from the server.",
+        "operationId": "get_order_payment_status",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "Kode pesanan (mis. AB-270102-XXXXXX)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status pembayaran terbaru dari server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentStatusResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Belum login",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pesanan tidak ditemukan atau milik pengguna lain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/orders/{code}/payments": {
+      "post": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "`POST /api/v1/orders/{code}/payments` — Reuse active `PENDING` payment or create a new QRIS charge.",
+        "operationId": "create_order_payment",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "Kode pesanan (mis. AB-270102-XXXXXX)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tagihan QRIS PENDING aktif dipakai ulang",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatePaymentResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Tagihan QRIS baru dibuat dengan kode unik +Rp1–999",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatePaymentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Belum login",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pesanan tidak ditemukan atau milik pengguna lain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Status pesanan tidak memungkinkan pembuatan pembayaran baru",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Slot kode unik +Rp1–999 sedang penuh",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/orders/{code}/payments/qr.png": {
+      "get": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "`GET /api/v1/orders/{code}/payments/qr.png` — Download high-res QRIS PNG for 1-phone scan flow.",
+        "operationId": "download_order_qr_png",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "Kode pesanan (mis. AB-270102-XXXXXX)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Gambar QRIS Dinamis PNG resolusi tinggi",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "401": {
+            "description": "Belum login",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pesanan atau tagihan QRIS aktif tidak ditemukan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/orders/{code}/payments/report-paid": {
+      "post": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "`POST /api/v1/orders/{code}/payments/report-paid` — Customer claims *\"Saya Sudah Bayar, Bantu Cek\"*.",
+        "description": "**NEVER** sets payment `status` to `PAID`; only stamps `customer_reported_paid_at = NOW()`\nand appends an `audit_logs` entry for operator triage.",
+        "operationId": "report_order_payment_paid",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "Kode pesanan (mis. AB-270102-XXXXXX)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Laporan nasabah dicatat untuk pengecekan operator (status tidak berubah menjadi PAID)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportPaidResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Belum login",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pesanan atau pembayaran tidak ditemukan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Melebihi batas laporan pengecekan pembayaran",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/events": {
+      "get": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "`GET /api/v1/payments/{id}/events` — SSE stream subscribed to Redis Pub/Sub `ayobantu:payment:paid:{id}`.",
+        "operationId": "payment_events_sse",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID pembayaran",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stream Server-Sent Events (text/event-stream) status pembayaran",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "401": {
+            "description": "Belum login",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pembayaran tidak ditemukan atau milik pengguna lain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/programs/{slug}": {
       "get": {
         "tags": [
@@ -2564,6 +2883,45 @@
           "program_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "CreatePaymentResponse": {
+        "type": "object",
+        "description": "Response body for `POST /api/v1/orders/{code}/payments`.",
+        "required": [
+          "payment_id",
+          "gateway_ref",
+          "amount",
+          "unique_code",
+          "qr_string",
+          "qr_svg",
+          "expired_at"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/Rupiah"
+          },
+          "expired_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "gateway_ref": {
+            "type": "string"
+          },
+          "payment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "qr_string": {
+            "type": "string"
+          },
+          "qr_svg": {
+            "type": "string"
+          },
+          "unique_code": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -3004,6 +3362,127 @@
           }
         }
       },
+      "PaymentStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "PAID",
+          "EXPIRED",
+          "LATE_REVIEW",
+          "FAILED"
+        ]
+      },
+      "PaymentStatusResponse": {
+        "type": "object",
+        "description": "Response body for `GET /api/v1/orders/{code}/payment-status`.",
+        "required": [
+          "order_code",
+          "order_status"
+        ],
+        "properties": {
+          "amount": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Rupiah"
+              }
+            ]
+          },
+          "confirmation_source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "customer_reported_paid_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "expired_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "gateway_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order_code": {
+            "type": "string"
+          },
+          "order_status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "paid_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "payment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "payment_status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PaymentStatus"
+              }
+            ]
+          },
+          "unique_code": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "PaymentStreamEvent": {
+        "type": "object",
+        "description": "SSE event payload emitted by `GET /api/v1/payments/{id}/events`.",
+        "required": [
+          "payment_id",
+          "status",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/Rupiah"
+          },
+          "paid_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "payment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PaymentStatus"
+          }
+        }
+      },
       "ProgramCard": {
         "type": "object",
         "description": "Public program card shown on `GET /api/v1/home`.",
@@ -3405,6 +3884,34 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "ReportPaidResponse": {
+        "type": "object",
+        "description": "Response body for `POST /api/v1/orders/{code}/payments/report-paid`.",
+        "required": [
+          "payment_id",
+          "status",
+          "message"
+        ],
+        "properties": {
+          "customer_reported_paid_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "message": {
+            "type": "string"
+          },
+          "payment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PaymentStatus"
           }
         }
       },

@@ -5,15 +5,15 @@
 
 ## Ringkasan Progres Keseluruhan
 
-- **Fase Saat Ini**: **Sprint 1 & Sprint 2 — Berjalan (`T2.4` selesai)**
-- **Progres Total**: `16 / 60` tiket selesai (**26,7%**)
-- **Tiket Siap Dikerjakan Berikutnya**: **`T2.5`** (Endpoint Pembayaran Nasabah & SSE · Effort: **`MEDIUM`**) atau **`T1.7`** (*Golden Pattern Web SSR* — Layout + Beranda `/` · Effort: **`MEDIUM`**)
+- **Fase Saat Ini**: **Sprint 1 & Sprint 2 — Berjalan (`T2.4` & `T2.5` selesai)**
+- **Progres Total**: `17 / 60` tiket selesai (**28,3%**)
+- **Tiket Siap Dikerjakan Berikutnya**: **`T1.7`** (*Golden Pattern Web SSR* — Layout + Beranda `/` · Effort: **`MEDIUM`**), **`T2.6`** (Web SSR `/program/{slug}` · Effort: **`MEDIUM`**), atau **`T2.9`** (Suite Uji Konkurensi & Integritas Pembayaran · Effort: **`HIGH`**)
 
 | Sprint | Fokus | Selesai | Total | Progres |
 | :--- | :--- | :---: | :---: | :---: |
 | **Sprint 0** | Fondasi Cargo Workspace, 20 Tabel DB, Docker Side-by-Side & CI | 6 | 6 | 100% |
 | **Sprint 1** | Auth Google, RBAC, 2FA, Master Data & Web Publik | 6 | 9 | 67% |
-| **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 4 | 10 | 40% |
+| **Sprint 2** | Orders, Sistem QRIS Sendiri, Webhook, Checkout & Permintaan Khusus | 5 | 10 | 50% |
 | **Sprint 3** | Distribusi FIFO, Kanban 4 Kolom, API Petugas & Dashboard Manager | 0 | 10 | 0% |
 | **Sprint 4** | Android Kotlin Compose (Nasabah + Petugas Offline + Permintaan Khusus) & FCM | 0 | 10 | 0% |
 | **Sprint 5** | Dashboard Admin, Keuangan/History/Modal/Margin, Refund & Hardening | 0 | 9 | 0% |
@@ -62,7 +62,7 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 - [x] `T2.2` · `DONE` · `HIGH` — `crates/payment` (`PaymentGateway`, `OwnQrisGateway`, `MockQrisGateway`, Kode Unik Rp1–999)
 - [x] `T2.3` · `DONE` · `HIGH` — Webhook `POST /api/v1/webhooks/qris` (HMAC-SHA256, Idempoten, `LATE_REVIEW`)
 - [x] `T2.4` · `DONE` · `MEDIUM` — `crates/worker` (Expiry 15m, Rekonsiliasi QRIS 10m & Watchdog 5m)
-- [ ] `T2.5` · `TODO` · `MEDIUM` — Endpoint Pembayaran Nasabah & QR SVG Generator
+- [x] `T2.5` · `DONE` · `MEDIUM` — Endpoint Pembayaran Nasabah & QR SVG Generator
 - [ ] `T2.6` · `TODO` · `MEDIUM` — Web SSR `/program/{slug}` (Form Pesan Multi-Paket)
 - [ ] `T2.7` · `TODO` · `MEDIUM` — Web SSR `/bayar/{code}` (QRIS, Countdown & HTMX Polling)
 - [ ] `T2.8` · `TODO` · `LOW` — Web SSR `/pesanan` & `/pesanan/{code}` (Riwayat, Nota & Linimasa)
@@ -115,6 +115,12 @@ Legend: `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE`
 ---
 
 ## Handoff Log (Terbaru di Atas)
+
+- **[2027-01-02] T2.5 (DONE · Effort: MEDIUM)**
+  - **Files**: `Cargo.toml`, `Cargo.lock`, `crates/payment/{Cargo.toml,src/{qr_render,lib}.rs}`, `crates/db/src/payments.rs`, `crates/services/{Cargo.toml,src/{payments,lib}.rs}`, `crates/api/{Cargo.toml,src/{payments,error,openapi,lib,auth,rbac,hospitals,programs,home,orders,webhooks}.rs}`, `crates/server/src/main.rs`, `docs/api/openapi.yaml`, `docs/PROGRESS.md`
+  - **Verified**: `cargo test -p ayobantu-api payments` (5/5 passed); `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` (97/97 passed, exit 0); OpenAPI anti-PUB check clean
+  - **Notes/Gotchas**: `qr_render` pakai pure-Rust `qrcode` + `image` (`png` only, SVG `#000000`/`#FFFFFF` & PNG `>= 1024px` grayscale lossless); 5 endpoint nasabah anti-IDOR `404` (`POST /orders/{code}/payments`, `GET /payment-status`, `GET /payments/qr.png`, `POST /payments/report-paid` rate-limited **hanya** set `customer_reported_paid_at` + `audit_logs` tanpa ubah `status`, & SSE `GET /payments/{id}/events` via `RedisPaymentEventSubscriber` dedicated non-pooled Pub/Sub `ayobantu:payment:paid:{id}` + keep-alive 15s).
+  - **Next Suggested**: `T1.7` (Effort: `MEDIUM` — *Golden Pattern Web SSR*), `T2.6` (Effort: `MEDIUM` — Web SSR `/program/{slug}`), atau `T2.9` (Effort: `HIGH` — Suite Uji Konkurensi)
 
 - **[2027-01-02] T2.4 (DONE · Effort: MEDIUM)**
   - **Files**: `crates/db/src/{payments,lib}.rs`, `crates/services/src/webhooks.rs`, `crates/worker/{Cargo.toml,src/{lib,config,lock,jobs,scheduler}.rs,tests/payment_worker.rs}`, `crates/server/src/main.rs`, `docs/PROGRESS.md`

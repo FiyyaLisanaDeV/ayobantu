@@ -16,12 +16,12 @@ use ayobantu_db::{
 };
 use ayobantu_payment::{
     DEFAULT_WEBHOOK_TOLERANCE_SECONDS, MockQrisGateway, OwnQrisConfig, OwnQrisGateway,
-    PaymentGateway,
+    PaymentGateway, UniqueCodeAllocatorConfig,
 };
 use ayobantu_services::{
     AuthConfig, AuthService, GoogleTokenVerifier, HomeService, HospitalService, JwksGoogleVerifier,
-    MockGoogleVerifier, OrderService, ProgramService, RedisAuthStore, RedisWebhookRuntimeStore,
-    WebhookService,
+    MockGoogleVerifier, OrderService, PaymentService, PgCustomerPaymentStore, ProgramService,
+    RedisAuthStore, RedisPaymentEventSubscriber, RedisWebhookRuntimeStore, WebhookService,
 };
 use ayobantu_web::{WebState, web_router};
 use ayobantu_worker::{PaymentWorker, WorkerConfig};
@@ -102,7 +102,11 @@ async fn main() -> Result<()> {
         Arc::new(StatsRepo::new(pools.pg.clone())),
     );
     let order_service = OrderService::new(Arc::new(OrderRepo::new(pools.pg.clone())));
-    let webhook_service = build_webhook_service(&cfg, &pools)?;
+    let (webhook_service, payment_service) = build_payment_and_webhook_services(
+        &cfg,
+        &pools,
+        Arc::new(OrderRepo::new(pools.pg.clone())),
+    )?;
 
     let worker_cfg = WorkerConfig::from_env();
     let (worker_shutdown_tx, worker_shutdown_rx) = watch::channel(false);
@@ -122,6 +126,7 @@ async fn main() -> Result<()> {
             programs: program_service,
             home: home_service,
             orders: order_service,
+            payments: payment_service,
             webhooks: webhook_service,
         }))
         .merge(web_router(WebState { auth: auth_service }))
@@ -153,7 +158,11 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-fn build_webhook_service(cfg: &ServerConfig, pools: &DbPools) -> Result<WebhookService> {
+fn build_payment_and_webhook_services(
+    cfg: &ServerConfig,
+    pools: &DbPools,
+    orders: Arc<OrderRepo>,
+) -> Result<(WebhookService, PaymentService)> {
     let qris_mode = std::env::var("QRIS_MODE").unwrap_or_else(|_| {
         if cfg.is_production() {
             "own_qris".into()
@@ -215,13 +224,38 @@ fn build_webhook_service(cfg: &ServerConfig, pools: &DbPools) -> Result<WebhookS
         Arc::new(MockQrisGateway::new(resolved_secret.clone()))
     };
 
-    Ok(WebhookService::new(
-        gateway,
+    let payment_repo = PaymentRepo::new(pools.pg.clone());
+    let webhook_service = WebhookService::new(
+        gateway.clone(),
         resolved_secret,
         tolerance_seconds,
-        Arc::new(PaymentRepo::new(pools.pg.clone())),
+        Arc::new(payment_repo.clone()),
         Arc::new(RedisWebhookRuntimeStore::new(pools.clone())),
-    ))
+    );
+
+    let allocator_cfg = UniqueCodeAllocatorConfig::from_env()
+        .context("failed to load QRIS unique code allocator config")?;
+    let payment_store = PgCustomerPaymentStore::new(payment_repo, allocator_cfg)
+        .context("failed to initialize PgCustomerPaymentStore")?;
+    let event_subscriber =
+        RedisPaymentEventSubscriber::new(&cfg.infra.redis.redis_url, &cfg.infra.redis.key_prefix)
+            .context("failed to initialize RedisPaymentEventSubscriber")?;
+
+    let mdr_bps = std::env::var("QRIS_MDR_BPS")
+        .ok()
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .filter(|&v| v >= 0)
+        .unwrap_or(0);
+
+    let payment_service = PaymentService::new(
+        orders,
+        Arc::new(payment_store),
+        gateway,
+        Arc::new(event_subscriber),
+    )
+    .with_mdr_bps(mdr_bps);
+
+    Ok((webhook_service, payment_service))
 }
 
 async fn healthz() -> (StatusCode, Json<HealthResponse>) {

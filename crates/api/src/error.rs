@@ -5,8 +5,8 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use ayobantu_domain::{ApiErrorCode, ApiErrorResponse};
 use ayobantu_services::{
-    AuthError, HomeServiceError, HospitalServiceError, OrderServiceError, ProgramServiceError,
-    WebhookServiceError,
+    AuthError, HomeServiceError, HospitalServiceError, OrderServiceError, PaymentServiceError,
+    ProgramServiceError, WebhookServiceError,
 };
 
 #[derive(Debug)]
@@ -136,6 +136,27 @@ impl From<WebhookServiceError> for ApiError {
             WebhookServiceError::Database(_) | WebhookServiceError::RuntimeStore(_) => Self::new(
                 ApiErrorCode::InternalError,
                 "Terjadi kesalahan saat memproses webhook pembayaran QRIS.",
+            ),
+        }
+    }
+}
+
+impl From<PaymentServiceError> for ApiError {
+    fn from(err: PaymentServiceError) -> Self {
+        match err {
+            PaymentServiceError::Validation(msg) => Self::new(ApiErrorCode::ValidationError, msg),
+            PaymentServiceError::NotFound(msg) => Self::new(ApiErrorCode::NotFound, msg),
+            PaymentServiceError::InvalidStateTransition(msg) => {
+                Self::new(ApiErrorCode::InvalidStateTransition, msg)
+            }
+            PaymentServiceError::UniqueCodeExhausted(msg) => {
+                Self::new(ApiErrorCode::PaymentUniqueCodeExhausted, msg)
+            }
+            PaymentServiceError::Database(_)
+            | PaymentServiceError::Gateway(_)
+            | PaymentServiceError::RuntimeStore(_) => Self::new(
+                ApiErrorCode::InternalError,
+                "Terjadi kesalahan saat memproses pembayaran QRIS.",
             ),
         }
     }

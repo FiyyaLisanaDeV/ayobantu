@@ -238,6 +238,115 @@ impl PaymentRepo {
         Ok(row)
     }
 
+    /// Finds the most recent payment record for an order regardless of status.
+    pub async fn find_latest_by_order(
+        &self,
+        order_id: Uuid,
+    ) -> Result<Option<PaymentRecord>, DbError> {
+        let sql = format!(
+            "SELECT {PAYMENT_SELECT_COLUMNS} \
+             FROM payments \
+             WHERE order_id = $1 \
+             ORDER BY created_at DESC \
+             LIMIT 1"
+        );
+        let row = sqlx::query_as::<_, PaymentRecord>(&sql)
+            .bind(order_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row)
+    }
+
+    /// Anti-IDOR lookup: finds a payment only if its parent order belongs to `user_id`.
+    pub async fn find_by_id_for_user(
+        &self,
+        payment_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<(PaymentRecord, OrderRecord)>, DbError> {
+        let sql = format!(
+            "SELECT {PAYMENT_SELECT_COLUMNS} \
+             FROM payments \
+             WHERE id = $1"
+        );
+        let payment = sqlx::query_as::<_, PaymentRecord>(&sql)
+            .bind(payment_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        let Some(payment) = payment else {
+            return Ok(None);
+        };
+
+        let order_sql = format!(
+            "SELECT {ORDER_SELECT_COLUMNS} \
+             FROM orders \
+             WHERE id = $1 AND user_id = $2"
+        );
+        let order = sqlx::query_as::<_, OrderRecord>(&order_sql)
+            .bind(payment.order_id)
+            .bind(user_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(order.map(|o| (payment, o)))
+    }
+
+    /// Records the customer's *"Saya Sudah Bayar, Bantu Cek"* claim in a transaction.
+    ///
+    /// **CRITICAL GUARDRAIL**: ONLY sets `customer_reported_paid_at = NOW()` and appends an
+    /// `audit_logs` record. **NEVER** changes `payments.status` or `orders.status` to `PAID`.
+    pub async fn mark_customer_reported_paid(
+        &self,
+        payment_id: Uuid,
+        actor_id: Uuid,
+    ) -> Result<Option<PaymentRecord>, DbError> {
+        let mut tx = self.pool.begin().await?;
+
+        let lock_sql = format!(
+            "SELECT {PAYMENT_SELECT_COLUMNS} \
+             FROM payments \
+             WHERE id = $1 \
+             FOR UPDATE"
+        );
+        let Some(before) = sqlx::query_as::<_, PaymentRecord>(&lock_sql)
+            .bind(payment_id)
+            .fetch_optional(&mut *tx)
+            .await?
+        else {
+            tx.rollback().await?;
+            return Ok(None);
+        };
+
+        let update_sql = format!(
+            "UPDATE payments \
+             SET customer_reported_paid_at = NOW(), updated_at = NOW() \
+             WHERE id = $1 \
+             RETURNING {PAYMENT_SELECT_COLUMNS}"
+        );
+        let after = sqlx::query_as::<_, PaymentRecord>(&update_sql)
+            .bind(payment_id)
+            .fetch_one(&mut *tx)
+            .await?;
+
+        AuditLogRepo::record(
+            &mut tx,
+            Some(actor_id),
+            "PAYMENT_CUSTOMER_REPORTED_PAID",
+            "payments",
+            payment_id,
+            Some(json!({
+                "status": before.status,
+                "customer_reported_paid_at": before.customer_reported_paid_at,
+            })),
+            Some(json!({
+                "status": after.status,
+                "customer_reported_paid_at": after.customer_reported_paid_at,
+            })),
+        )
+        .await?;
+
+        tx.commit().await?;
+        Ok(Some(after))
+    }
+
     /// Lists all `amount` values within `[min_amount, max_amount]` that cannot be reused
     /// because they are either currently `PENDING` or created at/after `cooldown_since` (24h).
     pub async fn list_blocked_amounts(

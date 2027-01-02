@@ -1053,6 +1053,7 @@ pub(crate) mod tests {
             programs,
             home: noop_home_service(),
             orders: crate::orders::tests::noop_order_service(),
+            payments: crate::payments::tests::noop_payment_service(),
             webhooks: ayobantu_services::WebhookService::noop_for_test(),
         });
         (router, admin_token, customer_token)

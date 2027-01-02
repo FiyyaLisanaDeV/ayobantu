@@ -6,6 +6,7 @@ pub mod home;
 pub mod hospitals;
 pub mod openapi;
 pub mod orders;
+pub mod payments;
 pub mod programs;
 pub mod rbac;
 pub mod webhooks;
@@ -13,7 +14,8 @@ pub mod webhooks;
 use axum::Router;
 use axum::routing::{get, post};
 use ayobantu_services::{
-    AuthService, HomeService, HospitalService, OrderService, ProgramService, WebhookService,
+    AuthService, HomeService, HospitalService, OrderService, PaymentService, ProgramService,
+    WebhookService,
 };
 
 pub use error::ApiError;
@@ -28,6 +30,7 @@ pub struct ApiState {
     pub programs: ProgramService,
     pub home: HomeService,
     pub orders: OrderService,
+    pub payments: PaymentService,
     pub webhooks: WebhookService,
 }
 
@@ -48,6 +51,26 @@ pub fn api_router(state: ApiState) -> Router {
             get(orders::list_orders).post(orders::create_order),
         )
         .route("/api/v1/orders/{code}", get(orders::get_order))
+        .route(
+            "/api/v1/orders/{code}/payments",
+            post(payments::create_order_payment),
+        )
+        .route(
+            "/api/v1/orders/{code}/payment-status",
+            get(payments::get_order_payment_status),
+        )
+        .route(
+            "/api/v1/orders/{code}/payments/qr.png",
+            get(payments::download_order_qr_png),
+        )
+        .route(
+            "/api/v1/orders/{code}/payments/report-paid",
+            post(payments::report_order_payment_paid),
+        )
+        .route(
+            "/api/v1/payments/{id}/events",
+            get(payments::payment_events_sse),
+        )
         .route("/api/v1/webhooks/qris", post(webhooks::qris_webhook))
         .route(
             "/api/v1/webhooks/qris/heartbeat",
